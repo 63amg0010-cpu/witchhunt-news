@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-19T09:08:04.682Z",
+ "generatedAt": "2026-12-19T15:12:45.230Z",
  "issues": [
   {
    "eventId": "ev-1p4ckvx-1vvpqxl",
@@ -36,7 +36,6 @@
    "sourceUrl": "https://www.newspim.com/news/view/20261219000022"
   },
   {
-   "eventId": "ev-1v5fkex-n0z54v",
    "category": "사회",
    "title": "박정훈 영장 쓴 군검사들 무죄",
    "oneLine": "박정훈 전 수사단장이 무죄인 것과 별개로, 군검사들이 거짓임을 알면서 구속영장 청구서를 썼다는 혐의는 인정되지 않았어요.",
@@ -253,7 +252,6 @@
    "sourceUrl": "https://news.kbs.co.kr/news/pc/view/view.do?ncd=8742612&ref=A"
   },
   {
-   "eventId": "ev-b8vfwc-11xgmru",
    "category": "정치",
    "title": "임성근 위증 재판, 무죄 쪽으로 뒤집혀",
    "oneLine": "대법원이 임성근 전 사단장의 국회 위증 혐의를 무죄 취지로 판단했지만, 사건을 돌려받은 법원의 재판은 남아 있어요.",
