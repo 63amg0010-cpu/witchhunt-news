@@ -5,6 +5,7 @@
 // 핵심: 키워드 검색 결과를 "제목이 비슷한 것끼리" 묶어(클러스터링)
 //       진짜 같은 사건만 한 묶음으로 만든다. (2개 이상 언론사가 보도한 묶음만 사용)
 // =====================================================================
+import { mergeEvents } from '../../shared/feed.mjs'
 import type { Article, BiasRatio, Lean, NewsEvent } from '../types'
 import { leanOf, outletFromUrl, type OutletLean } from '../data/outletBias'
 import { TOPICS, type Topic } from '../data/topics'
@@ -160,6 +161,7 @@ function makeEvent(topic: Topic, idx: number, picked: (Candidate & { lean: Lean 
     lean: c.lean,
     title: c.title,
     url: c.url,
+    publishedAt: c.pubDate,
     timeAgo: timeAgo(c.pubDate),
     summary: c.summary || undefined,
   }))
@@ -181,6 +183,7 @@ function makeEvent(topic: Topic, idx: number, picked: (Candidate & { lean: Lean 
     imageSourceUrl: rep.url, // 대표기사 주소 → 실제 사진(og:image) 가져오기용
     summary: rep.summary || picked.find((c) => c.summary)?.summary || undefined,
     outletCount: picked.length,
+    publishedAt: rep.pubDate,
     timeAgo: timeAgo(rep.pubDate),
     bias,
     biasWarning,
@@ -291,15 +294,15 @@ function titleKey(title: string): string {
 
 // 모든 키워드를 가져와 → (클러스터링) → 사건 목록으로 변환
 export async function fetchEvents(): Promise<{ events: NewsEvent[]; source: 'feed' | 'naver' | 'google'; updatedAt?: string }> {
-  // 0) 미리 만들어둔 피드 파일이 있으면 그걸 사용 (AI 요약·사진 포함, 1시간마다 갱신)
+  // 0) 미리 만들어둔 피드 파일이 있으면 그걸 사용 (AI 요약·사진 포함)
   try {
-    const r = await fetch('/feed.json', { cache: 'no-store' })
+    const r = await fetch('/feed.json', { cache: 'no-store', signal: AbortSignal.timeout?.(15000) })
     if (r.ok) {
       const data = (await r.json()) as { events?: NewsEvent[]; generatedAt?: string; summarizedAt?: string }
       if (data.events && data.events.length > 0) {
         const now = Date.now()
         // "N분 전" 표시를 지금 기준으로 다시 계산(파일이 만들어진 시점 기준이라 오래되면 어긋남)
-        const refreshed = data.events.map((e) => {
+        const refreshed = mergeEvents(data.events).map((e) => {
           const articles = e.articles.map((article) =>
             article.publishedAt
               ? { ...article, timeAgo: timeAgo(article.publishedAt) }
@@ -307,14 +310,16 @@ export async function fetchEvents(): Promise<{ events: NewsEvent[]; source: 'fee
           )
           return e.publishedAt ? { ...e, timeAgo: timeAgo(e.publishedAt), articles } : { ...e, articles }
         })
-        // 헤더 "업데이트 시각"용: 요약 시각 우선(더 최신), 없으면 피드 생성 시각
-        return { events: sortForDisplay(refreshed, now), source: 'feed', updatedAt: data.summarizedAt || data.generatedAt }
+        // 헤더 "업데이트 시각"용: 실제 수집 시각을 우선한다
+        return { events: sortForDisplay(refreshed, now), source: 'feed', updatedAt: data.generatedAt || data.summarizedAt }
       }
     }
   } catch {
     // 파일 없으면 아래 실시간 수집으로
   }
 
+  // 운영 서버는 외부 뉴스 검색 프록시가 없다.
+  if (!import.meta.env.DEV) throw new Error('뉴스를 불러오지 못했습니다.')
   const useNaver = await isNaverReady()
   const fetchTopic = useNaver ? fetchTopicNaver : fetchTopicGoogle
 
@@ -335,5 +340,5 @@ export async function fetchEvents(): Promise<{ events: NewsEvent[]; source: 'fee
   }
 
   events.sort((a, b) => b.outletCount - a.outletCount)
-  return { events, source: useNaver ? 'naver' : 'google' }
+  return { events: mergeEvents(events), source: useNaver ? 'naver' : 'google' }
 }

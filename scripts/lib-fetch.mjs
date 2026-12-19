@@ -21,6 +21,10 @@ export async function fetchRetry(url, options = {}, { retries = 3, timeoutMs = 1
     try {
       const res = await fetch(url, { ...options, signal: ctrl.signal })
       clearTimeout(timer)
+      if (attempt < retries && (res.status === 429 || res.status >= 500)) {
+        await res.body?.cancel()
+        throw new Error('HTTP ' + res.status)
+      }
       return res
     } catch (e) {
       clearTimeout(timer)

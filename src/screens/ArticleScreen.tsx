@@ -2,6 +2,8 @@ import type { NewsEvent } from '../types'
 import { LEAN_LABEL } from '../types'
 import Thumbnail from '../components/Thumbnail'
 import LeanBadge from '../components/LeanBadge'
+import { allReports } from '../lib/reading'
+import { Opposite } from '../components/ReadingTools'
 import SummaryBox from '../components/SummaryBox'
 
 interface Props {
@@ -13,7 +15,7 @@ interface Props {
 
 // 기사 화면 — 기사 하나를 눌렀을 때 보이는 화면
 export default function ArticleScreen({ event, articleId, onBack, onOpenArticle }: Props) {
-  const article = event.articles.find((a) => a.id === articleId)
+  const article = allReports(event).find((a) => a.id === articleId)
   if (!article) {
     // 혹시 못 찾으면 사건 상세로 돌려보냄
     return (
@@ -30,7 +32,7 @@ export default function ArticleScreen({ event, articleId, onBack, onOpenArticle 
     )
   }
 
-  // "이 사건의 다른 시각" — 지금 기사 빼고, 성향이 다른 기사를 먼저 보여줌
+  // "이 사건의 다른 기사" — 지금 기사 빼고, 성향이 다른 기사를 먼저 보여줌
   const others = event.articles
     .filter((a) => a.id !== article.id)
     .sort((a, b) => {
@@ -60,10 +62,11 @@ export default function ArticleScreen({ event, articleId, onBack, onOpenArticle 
 
       {/* 제목 + 시간 */}
       <h1 className="detail-title">{article.title}</h1>
-      <div className="detail-meta">{article.outlet} · {article.timeAgo ?? event.timeAgo}</div>
+      <div className="detail-meta">{article.outlet} · {article.publishedAt ? new Date(article.publishedAt).toLocaleString('ko-KR', {timeZone:'Asia/Seoul', month:'long', day:'numeric', hour:'2-digit', minute:'2-digit'}) + ' (한국 시간)' : '발행 시각 미상'}</div>
 
       {/* 간단 요약 — 원문 설명문이 더 길면 그걸로 */}
-      <SummaryBox url={article.url} fallback={article.summary} />
+      <Opposite event={event} article={article} open={onOpenArticle} />
+      <SummaryBox excerpt fallback={article.summary === event.summary && article.url !== event.imageSourceUrl ? undefined : article.summary} />
 
       {/* 성향 안내 */}
       <div className={`article-note article-note--${article.lean}`}>
@@ -78,10 +81,10 @@ export default function ArticleScreen({ event, articleId, onBack, onOpenArticle 
       </a>
       <p className="read-original__hint">원문은 {article.outlet} 사이트(새 탭)에서 열립니다.</p>
 
-      {/* 이 사건의 다른 시각 */}
+      {/* 이 사건의 다른 기사 */}
       {others.length > 0 && (
         <>
-          <h2 className="section-title">이 사건의 다른 시각</h2>
+          <h2 className="section-title">이 사건의 다른 기사</h2>
           <ul>
             {others.map((a) => (
               <li key={a.id}>

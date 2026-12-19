@@ -1,15 +1,17 @@
 import type { NewsEvent } from '../types'
 import { LEAN_LABEL } from '../types'
-import { partisanTilt } from '../lib/bias'
+import { partisanTilt, coverageLabel } from '../lib/bias'
 import { IconCheck } from '../components/icons'
 
 interface Props {
   events: NewsEvent[]
+  filter: string
+  onClear: () => void
   onOpenEvent: (id: string) => void
 }
 
 // 편향 경고 피드 — 한쪽 진영에 쏠리거나 반대편 시각이 빠진 사건 목록
-export default function BiasFeedScreen({ events, onOpenEvent }: Props) {
+export default function BiasFeedScreen({ events, filter, onClear, onOpenEvent }: Props) {
   const warned = events
     .map((e) => ({ e, t: partisanTilt(e) }))
     .filter((x) => x.t)
@@ -19,11 +21,13 @@ export default function BiasFeedScreen({ events, onOpenEvent }: Props) {
       <div className="page-head">
         <div className="page-head__title">편향 경고</div>
         <p className="page-head__sub">
-          특정 진영의 언론사에 보도가 쏠려 있는 사건들이에요.
-          한쪽 시각만 접하지 않도록 참고하세요.
+          정치·사회·국제 분야에서 확인한 진보·보수 매체 중 한쪽이 75% 이상이거나, 한쪽만 3곳 이상 확인된 사건이에요. 전체 언론의 보도 여부와 다를 수 있어요.
         </p>
       </div>
 
+      {filter && <button className="outlet-link" onClick={onClear}>
+        <span>{filter} · {warned.length}건</span><span className="menu-item__arrow">전체 보기 ›</span>
+      </button>}
       {warned.length === 0 ? (
         <div className="placeholder-empty" style={{ height: '50vh' }}>
           <div className="placeholder-empty__icon"><IconCheck size={40} /></div>
@@ -35,7 +39,7 @@ export default function BiasFeedScreen({ events, onOpenEvent }: Props) {
             const lean = t!.lean
             const label =
               t!.kind === 'blindspot'
-                ? `${LEAN_LABEL[lean]} 매체는 이 사건을 다루지 않음`
+                ? `${LEAN_LABEL[lean]} 매체 보도 미확인`
                 : `${LEAN_LABEL[lean]} 진영에 쏠려 보도`
             return (
               <li key={e.id}>
@@ -45,7 +49,7 @@ export default function BiasFeedScreen({ events, onOpenEvent }: Props) {
                   </span>
                   <div className="bias-warn-card__title">{e.title}</div>
                   <div className="card-small__meta" style={{ marginTop: 8 }}>
-                    {e.category} · {e.outletCount}개 언론사 보도 · {e.timeAgo}
+                    {e.category} · {coverageLabel(e)} · {e.timeAgo}
                   </div>
                 </button>
               </li>

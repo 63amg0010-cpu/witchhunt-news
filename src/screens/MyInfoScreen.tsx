@@ -1,14 +1,23 @@
 interface Props {
+  dark: boolean
+  onTheme: () => void
+  onSaved: () => void
   onOpenOutletBias: () => void
 }
 
-export default function MyInfoScreen({ onOpenOutletBias }: Props) {
+export default function MyInfoScreen({ onOpenOutletBias, dark, onTheme, onSaved }: Props) {
   return (
     <div className="screen">
       <div className="page-head">
         <div className="page-head__title">정보</div>
       </div>
 
+      <ul className="menu-list">
+        <li><button className="menu-item" onClick={onSaved}>관심 사건<span className="menu-item__arrow">›</span></button></li>
+        <li><button role="switch" aria-checked={dark} className="menu-item" onClick={onTheme}>
+          다크 모드<span className="menu-item__arrow">{dark ? '켜짐' : '꺼짐'}</span>
+        </button></li>
+      </ul>
       <section className="profile-card" aria-labelledby="service-introduction-title">
         <div>
           <div id="service-introduction-title" className="profile-card__name">WitchHunt는 이런 서비스예요</div>

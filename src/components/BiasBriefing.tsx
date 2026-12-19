@@ -1,7 +1,7 @@
 import type { NewsEvent } from '../types'
 import { feedBiasSummary } from '../lib/bias'
 
-// 홈 맨 위 "오늘의 편향 브리핑" — 이 앱의 정체성(진영별 보도 비교)을 한눈에 보여주는 헤더
+// 홈 맨 위 "최근 편향 브리핑" — 이 앱의 정체성(진영별 보도 비교)을 한눈에 보여주는 헤더
 export default function BiasBriefing({ events, onOpenBiasFeed }: { events: NewsEvent[]; onOpenBiasFeed: () => void }) {
   const s = feedBiasSummary(events)
 
@@ -10,7 +10,7 @@ export default function BiasBriefing({ events, onOpenBiasFeed }: { events: NewsE
       <div className="briefing__top">
         <span className="briefing__kicker">
           <span className="briefing__dot" />
-          오늘의 편향 브리핑
+          최근 편향 브리핑
         </span>
         <span className="briefing__count">사건 {s.total}건</span>
       </div>
@@ -29,7 +29,7 @@ export default function BiasBriefing({ events, onOpenBiasFeed }: { events: NewsE
               {s.blindspot}
               <span className="briefing__statunit">건</span>
             </div>
-            <div className="briefing__statlabel">한쪽 시각이 빠짐</div>
+            <div className="briefing__statlabel">한쪽 보도 미확인</div>
           </div>
         )}
       </div>
@@ -45,13 +45,13 @@ export default function BiasBriefing({ events, onOpenBiasFeed }: { events: NewsE
         <span className="lean-cons" style={{ width: `${s.pct.cons}%` }}>{s.pct.cons}%</span>
       </div>
       <div className="briefing__legend">
-        <span>진보 · 중도 · 보수 보도량 기준</span>
+        <span>진보 · 중도 · 보수 분류 표본 기준</span>
         <span className="briefing__hint">성향 분류는 참고용</span>
       </div>
 
       <div className="briefing__divider" />
       <button className="briefing__cta" onClick={onOpenBiasFeed}>
-        쏠린 사건만 모아보기 <span className="briefing__cta-arrow">›</span>
+        편향경고 모아보기 <span className="briefing__cta-arrow">›</span>
       </button>
     </div>
   )

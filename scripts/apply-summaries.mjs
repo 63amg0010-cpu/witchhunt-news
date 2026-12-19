@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
-import { pickContrast } from './lib-contrast.mjs'
+import { verifyViews, isPrediction } from '../shared/feed.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const feedPath = join(ROOT, 'public', 'feed.json')
@@ -65,55 +65,37 @@ for (const ev of feed.events) {
     if (typeof v.importance === 'number') ev.importance = v.importance
     if (typeof v.category === 'string' && ['정치', '경제', '사회', '국제', '주식', '크립토', '예측시장'].includes(v.category)) ev.category = v.category
   }
-  if (ev.summary && ev.articles && ev.articles[0]) ev.articles[0].summary = ev.summary
+  if (ev.category === '예측시장' && !isPrediction(ev.title, ev.summary)) ev.category = '사회'
   n++
 }
 if (skipped) console.log(`⚠️ 인코딩 깨진 요약 ${skipped}건 건너뜀(원본 유지)`)
 
-// 기사 번호(id)를 사건 안에서 고유하게 — 합치기로 같은 번호가 겹쳐 React key 충돌나는 것 방지(안전망)
-for (const ev of feed.events) {
-  if (Array.isArray(ev.articles)) ev.articles.forEach((a, i) => { a.id = `${ev.id}-a${i}` })
-}
-
-// ★ 진영별 논조(views) 적용 — 기사 id가 확정된 뒤에 넣어야 '근거 기사 링크'가 어긋나지 않는다.
-//   AI는 viewLeft/viewRight 문장만 주고, 어느 진영·매체·기사인지는 여기서 규칙대로 채운다.
+// 요약 생성 시 읽은 원문과 매체를 그대로 대조한다. 순서나 같은 성향만으로 대체하지 않는다.
+const inputs = new Map()
+try {
+  for (const row of JSON.parse(readFileSync(join(ROOT, '_articles.json'), 'utf8'))) inputs.set(row.id, row)
+} catch { console.warn('원문 대조 자료 없음 — 신규 진영 비교 생략') }
 let vn = 0
 for (const ev of feed.events) {
   const v = summaries[ev.id]
   if (!v || typeof v !== 'object') continue
   // 이번에 다시 요약된 사건인데 AI가 논조를 안 줬으면(=진영 안 갈리는 사건으로 판단) 기존 논조도 제거
   if (!ok(v.viewLeft) || !ok(v.viewRight)) { delete ev.views; continue }
-  const { left, right } = pickContrast(ev)
+  const sources = inputs.get(ev.id)?.views
+  const findSource = v => v?.text && ev.articles.find(a => a.url === v.sourceUrl && a.outlet === v.outlet && a.lean === v.lean)
+  const left = findSource(sources?.left)
+  const right = findSource(sources?.right)
   if (!left || !right) { delete ev.views; continue }
   ev.views = {
-    left: { lean: left.lean, outlet: left.outlet, articleId: left.id, text: decodeEntities(v.viewLeft.trim()) },
-    right: { lean: right.lean, outlet: right.outlet, articleId: right.id, text: decodeEntities(v.viewRight.trim()) },
+    left: { lean: left.lean, outlet: left.outlet, articleId: left.id, sourceUrl: left.url, text: decodeEntities(v.viewLeft.trim()) },
+    right: { lean: right.lean, outlet: right.outlet, articleId: right.id, sourceUrl: right.url, text: decodeEntities(v.viewRight.trim()) },
   }
   if (ok(v.issue)) ev.views.issue = decodeEntities(v.issue.trim()) // 쟁점 한 줄(있으면)
   vn++
 }
 if (vn) console.log(`✅ 진영별 논조 ${vn}건 적용`)
 
-// ★ 논조 링크 자동 치유 — build-feed가 사건을 새로 묶으면 기사 번호가 바뀌어
-//   기존에 붙어있던 views의 articleId가 어긋난다. 매번 현재 기사에 맞게 다시 연결한다.
-//   (같은 진영·매체 기사로 재매칭, 그 진영 기사가 아예 없어졌으면 논조를 통째로 뗀다)
-let relinked = 0, viewsDropped = 0
-for (const ev of feed.events) {
-  if (!ev.views) continue
-  const ids = new Set((ev.articles || []).map((a) => a.id))
-  let broke = false
-  for (const side of ['left', 'right']) {
-    const v = ev.views[side]
-    if (!v) { broke = true; break }
-    if (ids.has(v.articleId)) continue
-    const m = ev.articles.find((a) => a.lean === v.lean && a.outlet === v.outlet)
-      || ev.articles.find((a) => a.lean === v.lean)
-    if (m) { v.articleId = m.id; v.outlet = m.outlet; relinked++ }
-    else { broke = true; break }
-  }
-  if (broke) { delete ev.views; viewsDropped++ }
-}
-if (relinked || viewsDropped) console.log(`🔗 논조 링크 재연결 ${relinked}건 / 진영 없어져 제거 ${viewsDropped}건`)
+for (const ev of feed.events) verifyViews(ev)
 
 feed.events.sort((a, b) => {
   const ai = typeof a.importance === 'number' ? a.importance : 0

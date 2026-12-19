@@ -1,5 +1,5 @@
 ﻿# =====================================================================
-# WitchHunt 뉴스 자동 갱신 — 윈도우 작업 스케줄러가 3시간마다 실행
+# WitchHunt 뉴스 자동 갱신 — 윈도우 작업 스케줄러가 지정한 시간에 실행
 #   Codex 앱에 의존하지 않고, 노트북만 켜져 있으면 돈다.
 #   순서: 수집 → 본문·논조자료 → AI요약/논조(codex gpt-6.1-sol medium) → 합치기 → 배포
 #   로그: logs/pipeline-YYYYMMDD.log 에 남는다.
@@ -70,6 +70,11 @@ Sync-LatestCode
 # 1) 뉴스 수집 (AI 아님, 토큰 0)
 Log "[1/6] 뉴스 수집 build-feed"
 & $node scripts/build-feed.mjs 2>&1 | ForEach-Object { Add-Content -LiteralPath $log -Value $_ -Encoding utf8 }
+
+if ($LASTEXITCODE -ne 0) {
+  Log "뉴스 수집 실패 — 기존 자료를 최신으로 잘못 배포하지 않도록 이번 회차를 중단합니다."
+  exit 1
+}
 
 # 2) 대표기사 본문 + 진영별 논조 자료 (AI 아님, 토큰 0)
 Log "[2/6] 본문·논조자료 dump-articles"

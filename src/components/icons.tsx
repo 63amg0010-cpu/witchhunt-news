@@ -67,3 +67,7 @@ export function IconPieces(props: IconProps) {
 export function IconCheck(props: IconProps) {
   return <IconFrame {...props}><circle cx="12" cy="12" r="8.5" /><path d="m8.2 12.1 2.5 2.5 5.3-5.3" /></IconFrame>
 }
+
+export function IconBookmark(props: IconProps) {
+  return <IconFrame {...props}><path d="M6 4q0-1 1-1h10q1 0 1 1v17l-6-4-6 4Z" /></IconFrame>
+}

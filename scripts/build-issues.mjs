@@ -7,6 +7,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
+import { linkedEvent } from '../shared/feed.mjs'
 import { fetchRetry, sleep } from './lib-fetch.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -20,7 +21,7 @@ const issuesPath = join(ROOT, 'public', 'issues.json')
 if (existsSync(issuesPath)) {
   try {
     const cur = JSON.parse(readFileSync(issuesPath, 'utf8'))
-    coveredIds = new Set((cur.issues || []).map((x) => x.eventId).filter(Boolean))
+    coveredIds = new Set((cur.issues || []).map((x) => linkedEvent(x, feed.events)?.id).filter(Boolean))
   } catch { /* 깨져 있으면 새로 시작 */ }
 }
 
@@ -58,7 +59,7 @@ for (const e of picked) {
   const otherText = other ? await body(other.url) : ''
   await sleep(300)
   out.push({
-    eventId: e.id, category: e.category, title: e.title,
+    eventId: e.id, sourceUrl: e._repUrl || e.imageSourceUrl, category: e.category, title: e.title,
     summary: e.summary || '', background: e.background || '',
     outletCount: e.outletCount,
     articleTitles: (e.articles || []).slice(0, 10).map((a) => `[${a.lean}/${a.outlet}] ${a.title}`),

@@ -22,7 +22,7 @@ export default function Thumbnail({ src, ogUrl, className }: Props) {
     // 사건(props)이 바뀌면 항상 상태를 초기화 — 이전 사건 사진이 남는 문제 방지
     setFetched(null)
     setFailed(false)
-    if (direct || !ogUrl) return // 이미 실제 사진이 있으면 /og 호출 안 함
+    if (direct || !ogUrl || !import.meta.env.DEV) return // 이미 실제 사진이 있으면 /og 호출 안 함
     let alive = true
     fetch(`/og?url=${encodeURIComponent(ogUrl)}`)
       .then((r) => r.json())

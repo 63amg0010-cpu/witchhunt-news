@@ -89,10 +89,10 @@ for (const ev of targets) {
     const leftText = await getText(left.url, `${ev.id}(${left.lean})`)
     await sleep(300)
     const rightText = await getText(right.url, `${ev.id}(${right.lean})`)
-    if (leftText || rightText) {
+    if (leftText && rightText) {
       item.views = {
-        left: { lean: left.lean, outlet: left.outlet, title: left.title, text: leftText },
-        right: { lean: right.lean, outlet: right.outlet, title: right.title, text: rightText },
+        left: { sourceUrl: left.url, lean: left.lean, outlet: left.outlet, title: left.title, text: leftText },
+        right: { sourceUrl: right.url, lean: right.lean, outlet: right.outlet, title: right.title, text: rightText },
       }
     }
   }

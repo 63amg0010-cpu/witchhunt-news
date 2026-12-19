@@ -1,20 +1,23 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { IssueExplain } from '../types'
+import { linkedEvent, issueSource } from '../../shared/feed.mjs'
+import type { NewsEvent, IssueExplain } from '../types'
 import { fetchIssues, formatIssueDate } from '../lib/issues'
 import { splitSentences } from '../lib/text'
 import Thumbnail from '../components/Thumbnail'
 import { IconBulb, IconHome, IconNews, IconPieces, IconSearch, IconTarget, IconWatch } from '../components/icons'
 
 interface Props {
-  openIdx: number | null // 열려 있는 해설(브라우저 기록이 관리 → 폰 뒤로가기 정상 동작)
-  onOpenIssue: (idx: number) => void
+  activeKey?: string
+  events: NewsEvent[]
+  onOpenIssue: (key: string) => void
   onBack: () => void
   onOpenEvent: (id: string) => void
 }
 
 // 이슈 해설 — 뉴스가 '무슨 일'만 알려준다면, 여기선 '무슨 뜻이고 나한테 무슨 상관인지'를 풀어준다.
-export default function IssueScreen({ openIdx, onOpenIssue, onBack, onOpenEvent }: Props) {
+const keyFor = (it: IssueExplain) => [it.createdAt, it.title].join('|')
+export default function IssueScreen({ activeKey, events, onOpenIssue, onBack, onOpenEvent }: Props) {
   const [issues, setIssues] = useState<IssueExplain[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -40,8 +43,14 @@ export default function IssueScreen({ openIdx, onOpenIssue, onBack, onOpenEvent 
   }
 
   // 상세 보기
-  if (openIdx !== null && issues[openIdx]) {
-    const it = issues[openIdx]
+  const it = issues.find(i => keyFor(i) === activeKey)
+  if (activeKey && !it) return <div className="screen">
+    <div className="detail-top"><button className="back-btn" onClick={onBack}>‹ 뒤로</button></div>
+    <p>이 해설은 현재 목록에 없어요.</p>
+  </div>
+  if (it) {
+    const target = linkedEvent(it, events)
+    const original = issueSource(it)
     const createdAt = formatIssueDate(it.createdAt)
     return (
       <div className="screen">
@@ -51,7 +60,7 @@ export default function IssueScreen({ openIdx, onOpenIssue, onBack, onOpenEvent 
           </button>
         </div>
 
-        <Thumbnail src={it.imageUrl} ogUrl={it.imageSourceUrl} className="thumb--hero" />
+        <Thumbnail src={it.imageUrl?.startsWith('/issue-img/') && !it.sourceUrl ? undefined : it.imageUrl} ogUrl={it.imageSourceUrl} className="thumb--hero" />
         <h1 className="issue-title">{it.title}</h1>
         <div className="issue-meta muted">
           {createdAt ? `${createdAt} 올림 · ${it.category}` : it.category}
@@ -97,11 +106,11 @@ export default function IssueScreen({ openIdx, onOpenIssue, onBack, onOpenEvent 
         <IssueBlock icon={<IconHome size={16} />} label="나한테 무슨 상관?" text={it.impact} highlight />
         <IssueBlock icon={<IconWatch size={16} />} label="앞으로 이걸 보면 됩니다" text={it.watch} />
 
-        {it.eventId && (
-          <button className="issue-goto" onClick={() => onOpenEvent(it.eventId!)}>
-            이 뉴스 원문·진영별 시각 보기 ›
-          </button>
-        )}
+        {target ? (
+          <button className="issue-goto" onClick={() => onOpenEvent(target.id)}>이 뉴스 원문·진영별 시각 보기 ›</button>
+        ) : original ? (
+          <a className="read-original" href={original} target="_blank" rel="noreferrer">원문 보기 ↗</a>
+        ) : <p className="tool-note">이 해설의 원문을 확인할 수 없어요.</p>}
       </div>
     )
   }
@@ -122,11 +131,11 @@ export default function IssueScreen({ openIdx, onOpenIssue, onBack, onOpenEvent 
           <div className="placeholder-empty__text">아직 해설이 없어요</div>
         </div>
       ) : (
-        issues.map((it, i) => {
+        issues.map((it) => {
           const createdAt = formatIssueDate(it.createdAt)
           return (
-            <button key={i} className="issue-card" onClick={() => onOpenIssue(i)}>
-              <Thumbnail src={it.imageUrl} ogUrl={it.imageSourceUrl} className="thumb--issue" />
+            <button key={keyFor(it)} className="issue-card" onClick={() => onOpenIssue(keyFor(it))}>
+              <Thumbnail src={it.imageUrl?.startsWith('/issue-img/') && !it.sourceUrl ? undefined : it.imageUrl} ogUrl={it.imageSourceUrl} className="thumb--issue" />
               <div className="issue-card__body">
                 <div className="issue-card__meta">
                   <span className="issue-card__cat">{it.category}</span>

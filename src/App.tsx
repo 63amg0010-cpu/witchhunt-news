@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { NewsEvent } from './types'
-import { EVENTS as SAMPLE_EVENTS } from './data/events'
+import SavedScreen from './screens/SavedScreen'
+import { filterNews, readSaved, savedStatus, writeSaved } from './lib/reading'
 import { fetchEvents } from './lib/news'
 import BottomNav from './components/BottomNav'
 import HomeScreen from './screens/HomeScreen'
@@ -19,48 +20,63 @@ interface Nav {
   tab: Tab
   openEventId: string | null
   openArticleId: string | null
-  page?: 'outletBias' | null // 부가 화면(언론사 성향 분류 등)
-  openIssue?: number | null // 이슈 해설 상세(목록에서 몇 번째) — 기록에 넣어야 뒤로가기가 목록으로 돌아감
+  page?: 'outletBias' | 'saved' | null
+  openIssue?: string
+  region?: string
+  query?: string
   category?: string // 홈 카테고리(주요 사건/정치/…) — 기록에 저장해 뒤로가기 시 복원
   _scroll?: number // 이 화면을 떠날 때의 스크롤 위치(뒤로가기 복원용)
 }
 const HOME_NAV: Nav = { tab: 'home', openEventId: null, openArticleId: null, page: null, category: '주요 사건' }
 
 export default function App() {
-  // 화면 상태 하나로 묶어서 관리 (폰 뒤로가기 = 브라우저 기록 되돌리기)
-  const [nav, setNav] = useState<Nav>(HOME_NAV)
-
-  // 실제 뉴스 데이터
+  const [nav, setNav] = useState<Nav>(() => history.state?.tab ? history.state : HOME_NAV)
   const [events, setEvents] = useState<NewsEvent[]>([])
+  const [saved, setSaved] = useState(readSaved)
+  const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(true)
-  const [usingSample, setUsingSample] = useState(false)
-  const [updatedAt, setUpdatedAt] = useState<string | undefined>(undefined) // 피드 갱신 시각(헤더 표시용)
+  const [failed, setFailed] = useState(false)
+  const [updatedAt, setUpdatedAt] = useState<string>()
+  const [dark, setDark] = useState(() => document.documentElement.dataset.theme === 'dark')
+  const changeTheme = () => {
+    const theme = dark ? 'light' : 'dark'
+    setDark(!dark)
+    document.documentElement.dataset.theme = theme
+    try { localStorage.setItem('witchhunt.theme', theme) } catch { /* 현재 창에서만 유지 */ }
+  }
 
-  // 처음 화면이 뜰 때 실제 뉴스를 불러온다
   useEffect(() => {
     let alive = true
-    ;(async () => {
+    let busy = false
+    let checked = 0
+    async function refresh() {
+      if (busy || Date.now() - checked < 60000) return
+      busy = true
       try {
-        const { events: real, updatedAt: at } = await fetchEvents()
+        const data = await fetchEvents()
+        if (!data.events.length) throw new Error('empty')
         if (!alive) return
-        if (real.length > 0) {
-          setEvents(real)
-          setUsingSample(false)
-          setUpdatedAt(at)
-        } else {
-          setEvents(SAMPLE_EVENTS)
-          setUsingSample(true)
-        }
+        setEvents(data.events)
+        setUpdatedAt(data.updatedAt)
+        setFailed(false)
+        checked = Date.now()
       } catch {
-        if (!alive) return
-        setEvents(SAMPLE_EVENTS)
-        setUsingSample(true)
+        if (alive) setFailed(true)
       } finally {
+        busy = false
         if (alive) setLoading(false)
       }
-    })()
+    }
+    void refresh()
+    const onVisible = () => { if (!document.hidden) void refresh() }
+    const timer = setInterval(onVisible, 5 * 60000)
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('online', onVisible)
     return () => {
       alive = false
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('online', onVisible)
     }
   }, [])
 
@@ -69,7 +85,8 @@ export default function App() {
 
   // 브라우저 기록 연동: 처음 상태 등록 + 폰/브라우저 뒤로가기(popstate) 처리
   useEffect(() => {
-    history.replaceState(HOME_NAV, '')
+    history.scrollRestoration = 'manual'
+    if (!history.state?.tab) history.replaceState(HOME_NAV, '')
     const onPop = (e: PopStateEvent) => {
       const st = (e.state as Nav) ?? HOME_NAV
       pendingScroll.current = st._scroll ?? 0 // 뒤로가기: 보던 위치로 복원
@@ -81,6 +98,7 @@ export default function App() {
 
   // 화면이 바뀌면 스크롤 적용: 새 화면은 맨 위, 뒤로 돌아온 화면은 보던 위치로
   useLayoutEffect(() => {
+    if (loading) return
     const y = pendingScroll.current
     pendingScroll.current = 0
     window.scrollTo(0, y) // 즉시 적용 (앞으로가기=0은 항상 정확)
@@ -89,7 +107,7 @@ export default function App() {
       const t = setTimeout(() => window.scrollTo(0, y), 80)
       return () => clearTimeout(t)
     }
-  }, [nav])
+  }, [nav, loading])
 
   // 새 화면으로 이동 = 상태 변경 + 기록에 쌓기 (그래야 뒤로가기로 되돌아올 수 있음)
   const goTo = (next: Nav) => {
@@ -102,79 +120,88 @@ export default function App() {
   // 뒤로가기 = 브라우저 기록을 한 칸 되돌림 (상단 버튼·폰 뒤로가기 모두 이걸로)
   const goBack = () => history.back()
 
-  const openEvent = (id: string) => goTo({ ...nav, openEventId: id, openArticleId: null, page: null })
-  const openArticle = (id: string) => goTo({ ...nav, openArticleId: id })
-  const changeTab = (t: Tab) =>
-    goTo({ tab: t, openEventId: null, openArticleId: null, page: null, category: '주요 사건' })
-  const openOutletBias = () => goTo({ ...nav, page: 'outletBias' })
-  // 이슈 해설 상세 열기 — 기록에 쌓아야 폰 뒤로가기가 '이슈 목록'으로 정상 복귀한다
-  const openIssue = (idx: number) => goTo({ ...nav, openIssue: idx })
-  // 홈 카테고리 변경: 기록을 새로 쌓지 않고 현재 기록만 갱신 (뒤로가기 한 번에 빠져나오게)
-  const changeCategory = (c: string) => {
-    const next = { ...nav, category: c }
+  const changeTab = (tab: Tab) => goTo({ ...HOME_NAV, tab })
+  const replace = (changes: Partial<Nav>) => {
+    const next = { ...nav, ...changes }
     setNav(next)
     history.replaceState(next, '')
   }
-
-  const selectedEvent = nav.openEventId ? events.find((e) => e.id === nav.openEventId) : null
+  const openOutletBias = () => goTo({ ...nav, page: 'outletBias' })
+  const openSaved = () => goTo({ ...nav, page: 'saved' })
+  const rows = savedStatus(saved, events)
+  const updateCount = rows.reduce((n, row) => n + row.updates.length, 0)
+  const persist = (next: NewsEvent[]) => {
+    if (!writeSaved(next)) {
+      setMessage('저장 공간을 확인해 주세요. 변경 사항을 저장하지 못했어요.')
+      return false
+    }
+    setMessage('')
+    setSaved(next)
+    return true
+  }
+  const remove = (id: string) => persist(saved.filter(e => e.id !== id))
+  const openEvent = (id: string) => {
+    const match = rows.find(row => row.event.id === id)
+    if (match?.updates.length) persist(saved.map(s => s === match.snapshot ? match.event : s))
+    goTo({ ...nav, openEventId: id, openArticleId: null })
+  }
+  const openArticle = (id: string) => goTo({ ...nav, openArticleId: id })
+  const savedRow = rows.find(row => row.event.id === nav.openEventId)
+  const selectedEvent = savedRow?.event ?? events.find(e => e.id === nav.openEventId)
+  const category = nav.category ?? '주요 사건'
+  const region = nav.region ?? '전체'
+  const list = filterNews(events, category, region, nav.query ?? '')
+  const filter = [category !== '주요 사건' && category, region !== '전체' && region, nav.query?.trim()].filter(Boolean).join(' · ')
 
   let content
   if (loading) {
-    content = (
-      <div className="screen">
-        <div className="placeholder-empty">
-          <div className="spinner" role="status" aria-label="실시간 뉴스를 불러오는 중" />
-          <div className="placeholder-empty__text">실시간 뉴스를 불러오는 중…</div>
-        </div>
-      </div>
-    )
+    content = <div className="screen"><div className="placeholder-empty">
+      <div className="spinner" role="status" aria-label="뉴스를 불러오는 중" />
+    </div></div>
+  } else if (nav.openEventId && !selectedEvent) {
+    content = <div className="screen"><div className="detail-top"><button className="back-btn" onClick={goBack}>‹ 뒤로</button></div>
+      <p>이 사건은 현재 목록에 없어요.</p></div>
+  } else if (selectedEvent && nav.openArticleId) {
+    content = <ArticleScreen key={nav.openArticleId} event={selectedEvent} articleId={nav.openArticleId}
+      onBack={goBack} onOpenArticle={openArticle} />
+  } else if (selectedEvent) {
+    content = <DetailScreen key={selectedEvent.id} event={selectedEvent} onBack={goBack} onOpenArticle={openArticle}
+      saved={!!savedRow} archived={!!savedRow?.archived} onSave={() => {
+        if (!savedRow) persist([selectedEvent, ...saved])
+        else if (remove(savedRow.snapshot.id) && savedRow.archived) goBack()
+      }} />
   } else if (nav.page === 'outletBias') {
     content = <OutletBiasScreen onBack={goBack} />
-  } else if (selectedEvent && nav.openArticleId) {
-    content = (
-      <ArticleScreen
-        event={selectedEvent}
-        articleId={nav.openArticleId}
-        onBack={goBack}
-        onOpenArticle={openArticle}
-      />
-    )
-  } else if (selectedEvent) {
-    content = <DetailScreen event={selectedEvent} onBack={goBack} onOpenArticle={openArticle} />
+  } else if (nav.page === 'saved') {
+    content = <SavedScreen rows={rows} onBack={goBack} onOpen={openEvent} onRemove={remove} />
+  } else if (nav.tab === 'home' && !events.length) {
+    content = <div className="screen"><div className="placeholder-empty">
+      <p>뉴스를 불러오지 못했어요.</p>
+      <button className="back-btn" onClick={() => location.reload()}>다시 시도</button>
+    </div></div>
   } else if (nav.tab === 'home') {
-    content = (
-      <HomeScreen
-        events={events}
-        usingSample={usingSample}
-        updatedAt={updatedAt}
-        category={nav.category ?? '주요 사건'}
-        onCategoryChange={changeCategory}
-        onOpenEvent={openEvent}
-        onOpenBiasFeed={() => changeTab('bias')}
-        onOpenOutletBias={openOutletBias}
-      />
-    )
+    content = <HomeScreen list={list} updatedAt={updatedAt} category={category} region={region} query={nav.query}
+      onRegion={value => replace({ region: value })} onQuery={query => replace({ query })}
+      updateCount={updateCount} onSaved={openSaved}
+      onCategoryChange={value => replace({category: value, region: '전체'})}
+      onOpenEvent={openEvent} onOpenBiasFeed={() => goTo({ ...nav, tab: 'bias' })}
+      onOpenOutletBias={openOutletBias} />
   } else if (nav.tab === 'issue') {
-    content = (
-      <IssueScreen
-        openIdx={nav.openIssue ?? null}
-        onOpenIssue={openIssue}
-        onBack={goBack}
-        onOpenEvent={openEvent}
-      />
-    )
+    content = <IssueScreen activeKey={nav.openIssue} events={events} onOpenIssue={key => goTo({ ...nav, openIssue: key })}
+      onBack={goBack} onOpenEvent={openEvent} />
   } else if (nav.tab === 'bias') {
-    content = <BiasFeedScreen events={events} onOpenEvent={openEvent} />
-  } else if (nav.tab === 'me') {
-    content = <MyInfoScreen onOpenOutletBias={openOutletBias} />
+    content = <BiasFeedScreen events={list} filter={filter} onClear={() => replace({ ...HOME_NAV, tab: 'bias', region: '전체', query: undefined })} onOpenEvent={openEvent} />
+  } else {
+    content = <MyInfoScreen onOpenOutletBias={openOutletBias} dark={dark} onTheme={changeTheme} onSaved={openSaved} />
   }
-
-  // 상세(사건/기사)·언론사 분류 화면에서는 하단 탭바를 숨긴다 — 읽는 데 방해되지 않게
-  // 읽기에 집중하는 화면(사건 상세·기사·언론사 분류·이슈 해설 상세)에서는 하단 탭을 숨긴다
-  const showNav = !selectedEvent && nav.page !== 'outletBias' && !(nav.tab === 'issue' && nav.openIssue != null)
+  const showNav = !nav.openEventId && !nav.page && !nav.openIssue
+  const stale = updatedAt && Date.now() - Date.parse(updatedAt) > 12 * 3600000
 
   return (
     <div className={`app-shell ${showNav ? '' : 'app-shell--flush'}`}>
+      {message && <div className="sample-note" role="alert">{message}</div>}
+      {failed && !!events.length && <div className="sample-note" role="status">새 뉴스를 확인하지 못해 이전 자료를 표시해요.</div>}
+      {stale && nav.tab === 'home' && showNav && <div className="sample-note">마지막 뉴스 수집 후 12시간이 지났어요. 최신 상황과 다를 수 있습니다.</div>}
       {content}
       {showNav && <BottomNav active={nav.tab} onChange={changeTab} />}
     </div>

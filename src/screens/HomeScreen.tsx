@@ -1,16 +1,21 @@
-import { useEffect, useState } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import type { NewsEvent } from '../types'
 import Header from '../components/Header'
 import EventCard from '../components/EventCard'
 import BiasBriefing from '../components/BiasBriefing'
 import { IconNews } from '../components/icons'
-import { eventRegion, REGIONS } from '../lib/region'
+import { REGIONS } from '../lib/region'
 
 const CATEGORIES = ['주요 사건', '정치', '국제', '경제', '사회', '주식', '크립토', '예측시장'] as const
 
 interface Props {
-  events: NewsEvent[]
-  usingSample: boolean
+  list: NewsEvent[]
+  region: string
+  query?: string
+  updateCount: number
+  onRegion: (region: string) => void
+  onQuery: (query?: string) => void
+  onSaved: () => void
   updatedAt?: string
   category: string
   onCategoryChange: (c: string) => void
@@ -21,22 +26,28 @@ interface Props {
 
 // 홈 화면 — 오늘의 주요 사건
 // 카테고리는 App(브라우저 기록)이 관리 → 기사 보고 뒤로 와도 보던 카테고리 유지
-export default function HomeScreen({ events, usingSample, updatedAt, category, onCategoryChange, onOpenEvent, onOpenBiasFeed, onOpenOutletBias }: Props) {
-  const [region, setRegion] = useState<(typeof REGIONS)[number]>('전체')
-  const categoryList = category === '주요 사건' ? events : events.filter((e) => e.category === category)
-  const list = category === '국제' && region !== '전체'
-    ? categoryList.filter((e) => eventRegion(e) === region)
-    : categoryList
-
-  useEffect(() => {
-    if (category !== '국제') setRegion('전체')
-  }, [category])
+export default function HomeScreen({ list, updatedAt, region, query, updateCount, onRegion, onQuery, onSaved, category, onCategoryChange, onOpenEvent, onOpenBiasFeed, onOpenOutletBias }: Props) {
+  const screen = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    for (const el of screen.current?.querySelectorAll<HTMLElement>('.tab--active,.subtab--active') ?? []) {
+      const parent = el.parentElement!
+      parent.scrollLeft = el.offsetLeft - (parent.clientWidth - el.offsetWidth) / 2
+    }
+  }, [category, region])
 
   const [top, ...rest] = list
 
   return (
-    <div className="screen">
-      <Header updatedAt={updatedAt} />
+    <div className="screen" ref={screen}>
+      <Header updatedAt={updatedAt} onSearch={() => onQuery(query == null ? '' : undefined)}
+        searching={query != null} onSaved={onSaved} updateCount={updateCount} />
+      {query != null && (
+        <div className="search-strip">
+          <input type="search" aria-label="검색어" placeholder="인물, 기업, 사건, 언론사 검색" autoFocus
+            value={query} onChange={e => onQuery(e.target.value)} />
+          <button onClick={() => onQuery(undefined)}>닫기</button>
+        </div>
+      )}
 
       {/* 카테고리 탭 — 스크롤해도 위에 남아 현재 분류를 바로 바꾼다 */}
       <div className="tabs">
@@ -57,7 +68,7 @@ export default function HomeScreen({ events, usingSample, updatedAt, category, o
             <button
               key={r}
               className={`subtab ${region === r ? 'subtab--active' : ''}`}
-              onClick={() => setRegion(r)}
+              onClick={() => onRegion(r)}
             >
               {r}
             </button>
@@ -65,16 +76,9 @@ export default function HomeScreen({ events, usingSample, updatedAt, category, o
         </div>
       )}
 
-      {/* 실시간 뉴스를 못 불러왔을 때 안내 */}
-      {usingSample && (
-        <div className="sample-note">
-          실시간 뉴스를 불러오지 못해 <b>샘플 데이터</b>를 보여주고 있어요.
-        </div>
-      )}
-
-      {/* 오늘의 편향 브리핑 — 이 앱의 핵심(진영별 보도 비교) */}
-      {categoryList.length > 0 && (
-        <BiasBriefing events={categoryList} onOpenBiasFeed={onOpenBiasFeed} />
+      {query?.trim() && <p className="page-head__sub" role="status">검색 결과 {list.length}건</p>}
+      {list.length > 0 && (
+        <BiasBriefing events={list} onOpenBiasFeed={onOpenBiasFeed} />
       )}
 
       {/* 언론사 성향 분류표 바로가기 */}
@@ -90,8 +94,8 @@ export default function HomeScreen({ events, usingSample, updatedAt, category, o
       {list.length === 0 ? (
         <div className="placeholder-empty placeholder-empty--news" style={{ height: '40vh' }}>
           <div className="placeholder-empty__icon"><IconNews size={40} /></div>
-          <div className="placeholder-empty__text">아직 이 분야 소식이 없습니다.</div>
-          <div className="placeholder-empty__subtext">새 뉴스가 들어오면 여기에 표시됩니다.</div>
+          <div className="placeholder-empty__text">{query?.trim() ? '검색 결과가 없습니다.' : '아직 이 분야 소식이 없습니다.'}</div>
+          <div className="placeholder-empty__subtext">{query?.trim() ? '다른 검색어나 분야를 선택해 보세요.' : '새 뉴스가 들어오면 여기에 표시됩니다.'}</div>
         </div>
       ) : (
         <>

@@ -1,13 +1,17 @@
-import type { Article, Lean, NewsEvent, ViewTake } from '../types'
+import type { NewsEvent, ViewTake } from '../types'
 import LeanBadge from '../components/LeanBadge'
 import Thumbnail from '../components/Thumbnail'
 import SummaryBox from '../components/SummaryBox'
 import { splitSentences } from '../lib/text'
-import { displayBias, LEAN_KO } from '../lib/bias'
-import { IconEye } from '../components/icons'
+import { displayBias, LEAN_KO, coverageLabel } from '../lib/bias'
+import { HeadlineCompare, ReportTimeline } from '../components/ReadingTools'
+import { IconBookmark } from '../components/icons'
 
 interface Props {
   event: NewsEvent
+  saved: boolean
+  archived: boolean
+  onSave: () => void
   onBack: () => void
   onOpenArticle: (articleId: string) => void
 }
@@ -26,61 +30,9 @@ function ViewPane({ view, onOpen }: { view: ViewTake; onOpen: (id: string) => vo
   )
 }
 
-// (구버전 대비) 논조가 아직 없는 사건은 헤드라인 비교로 대신 보여준다
-function ComparePane({ article, onOpen }: { article: Article; onOpen: (id: string) => void }) {
-  const lean = article.lean
-  return (
-    <button className={`vs-pane vs-pane--${lean}`} onClick={() => onOpen(article.id)}>
-      <div className={`vs-pane__tag vs-pane__tag--${lean}`}>
-        {LEAN_KO[lean]} 매체 · {article.outlet}
-      </div>
-      <p className="vs-pane__quote">{article.title}</p>
-      <span className={`vs-pane__more vs-pane__more--${lean}`}>이 기사 보기 ›</span>
-    </button>
-  )
-}
-
-// 그 사건을 실제로 보도한 진보·보수 매체의 대표기사만 고른다.
-// (중도 매체는 어느 쪽에도 포함하지 않으며, 한쪽이라도 없으면 비교하지 않는다.)
-function pickContrast(event: NewsEvent): { left?: Article; right?: Article } {
-  const repByLean: Partial<Record<Lean, Article>> = {}
-  for (const a of event.articles) {
-    if ((a.lean === 'prog' || a.lean === 'cons') && !repByLean[a.lean]) repByLean[a.lean] = a
-  }
-  if (!repByLean.prog || !repByLean.cons) return {}
-  return { left: repByLean.prog, right: repByLean.cons }
-}
-
-const T_STOP = new Set(['있다', '없다', '대한', '위해', '관련', '이번', '오늘', '지난', '종합', '속보', '단독', '기자', '뉴스', '대통령', '정부', '오전', '오후'])
-function titleToks(s: string): string[] {
-  return [...new Set(String(s).replace(/[^가-힣a-zA-Z0-9]+/g, ' ').split(' ').filter((w) => w.length >= 2 && !T_STOP.has(w) && !/^\d+$/.test(w)))]
-}
-// 두 단어가 사실상 같은 말인가 — 어미·조사만 다른 경우(폐지/폐지로, 위원장/위원장은)도 같게 본다.
-function sameWord(x: string, y: string): boolean {
-  if (x === y) return true
-  const m = Math.min(x.length, y.length)
-  return m >= 2 && (x.startsWith(y) || y.startsWith(x)) // 한쪽이 다른 쪽으로 시작하면 같은 말
-}
-// 두 제목이 '시각 차이'라 부를 만큼 다른가. 거의 같은 헤드라인(통신사·보수가 같은 사실 보도)이면 false → 비교 숨김.
-function titlesDiffer(a: string, b: string): boolean {
-  const ta = titleToks(a)
-  const tb = titleToks(b)
-  if (!ta.length || !tb.length) return true
-  let shared = 0
-  for (const x of ta) {
-    if (tb.some((y) => sameWord(x, y))) shared++
-  }
-  // 짧은 쪽 제목의 절반 이상이 겹치면 '같은 프레임'으로 보고 비교를 숨긴다(기준 0.6→0.5).
-  return shared / Math.min(ta.length, tb.length) < 0.5
-}
-
-// 사건 상세 화면
-export default function DetailScreen({ event, onBack, onOpenArticle }: Props) {
-  const { counts, total, pct } = displayBias(event)
-  const { left, right } = pickContrast(event)
-  // 좌·우 제목이 충분히 다를 때만 '시각 비교'를 보여준다 (거의 같은 제목 두 개는 비교가 아님)
-  const showContrast = !!(left && right && titlesDiffer(left.title, right.title))
-  const noProg = counts.prog === 0 && event.articles.length > 0
+export default function DetailScreen({ event, onBack, onOpenArticle, saved, archived, onSave }: Props) {
+  const { counts, pct } = displayBias(event)
+  const meta = archived ? '저장 당시 자료' : event.timeAgo
 
   return (
     <div className="screen">
@@ -89,6 +41,9 @@ export default function DetailScreen({ event, onBack, onOpenArticle }: Props) {
           <span className="back-btn__chev">‹</span> 뒤로
         </button>
         <span className="muted" style={{ fontSize: 13, fontWeight: 700 }}>{event.category}</span>
+        <button className="save-control" onClick={onSave} aria-pressed={saved}>
+          <IconBookmark size={17} />{saved ? '저장 해제' : '관심 사건 저장'}
+        </button>
       </div>
 
       {/* 대표 사진 */}
@@ -97,7 +52,7 @@ export default function DetailScreen({ event, onBack, onOpenArticle }: Props) {
       {/* 제목 + 보도 언론사 수 · 시간 */}
       <h1 className="detail-title">{event.title}</h1>
       <div className="detail-meta">
-        {total}개 언론사 보도 · {event.timeAgo}
+        {coverageLabel(event)} · {meta}
       </div>
 
       {/* 큰 성향 분포 막대 (막대 안에 퍼센트, 아래에 언론사 수) */}
@@ -110,13 +65,13 @@ export default function DetailScreen({ event, onBack, onOpenArticle }: Props) {
         </div>
         <div className="biasbar-large__track">
           <div className="biasbar-large__seg biasbar-large__seg--prog" style={{ width: `${pct.prog}%` }}>
-            {pct.prog}%
+            {pct.prog >= 9 ? pct.prog + '%' : ''}
           </div>
           <div className="biasbar-large__seg biasbar-large__seg--center" style={{ width: `${pct.center}%` }}>
-            {pct.center}%
+            {pct.center >= 9 ? pct.center + '%' : ''}
           </div>
           <div className="biasbar-large__seg biasbar-large__seg--cons" style={{ width: `${pct.cons}%` }}>
-            {pct.cons}%
+            {pct.cons >= 9 ? pct.cons + '%' : ''}
           </div>
         </div>
         <div className="biasbar-large__legend">
@@ -128,9 +83,11 @@ export default function DetailScreen({ event, onBack, onOpenArticle }: Props) {
       </div>
 
       {/* 진영별 논조 — 각 진영이 이 사건을 어떻게 보는지(주장) */}
-      {event.views ? (
+      <HeadlineCompare event={event} open={onOpenArticle} />
+      <ReportTimeline event={event} open={onOpenArticle} />
+      {event.views && (
         <>
-          <h2 className="compare__title">진영별로 이렇게 봅니다</h2>
+          <h2 className="compare__title">두 매체는 이렇게 봅니다</h2>
           {event.views.issue
             ? <p className="compare__issue"><b>쟁점</b> {event.views.issue}</p>
             : <p className="compare__sub">진보·보수 매체가 이 사건에서 무엇을 앞세웠는지 정리했어요.</p>}
@@ -138,24 +95,11 @@ export default function DetailScreen({ event, onBack, onOpenArticle }: Props) {
             <ViewPane view={event.views.left} onOpen={onOpenArticle} />
             <ViewPane view={event.views.right} onOpen={onOpenArticle} />
           </div>
-          {noProg && <p className="compare__blindspot"><IconEye size={14} />이 사건은 진보 매체 보도가 없어요.</p>}
         </>
-      ) : (
-        showContrast && (
-          <>
-            <h2 className="compare__title">같은 사건, 시각 비교</h2>
-            <p className="compare__sub">이 사건을 보도한 매체 중 시각이 가장 다른 둘을 골라 비교했어요.</p>
-            <div className="compare__pair">
-              <ComparePane article={left!} onOpen={onOpenArticle} />
-              <ComparePane article={right!} onOpen={onOpenArticle} />
-            </div>
-            {noProg && <p className="compare__blindspot"><IconEye size={14} />이 사건은 진보 매체 보도가 없어요.</p>}
-          </>
-        )
       )}
 
       {/* 사건 간단 요약 */}
-      <SummaryBox url={event.imageSourceUrl} fallback={event.summary} />
+      <SummaryBox fallback={event.summary} />
 
       {/* 사건 배경 설명 (있을 때만) */}
       {event.background && (
@@ -170,7 +114,7 @@ export default function DetailScreen({ event, onBack, onOpenArticle }: Props) {
       )}
 
       {/* 전체 기사 목록 */}
-      <h2 className="section-title">전체 기사 {event.articles.length}건</h2>
+      <h2 className="section-title">언론사별 기사 {event.articles.length}건</h2>
       <ul>
         {event.articles.map((a) => (
           <li key={a.id}>

@@ -6,6 +6,7 @@
 // =====================================================================
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { linkedEvent, sourceKey, issueSource } from '../shared/feed.mjs'
 import { dirname, join } from 'node:path'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -19,10 +20,16 @@ try {
   manualImages = JSON.parse(readFileSync(join(ROOT, 'scripts', 'issue-images.json'), 'utf8'))
 } catch { /* 없으면 무시 */ }
 
-let feedImages = {}
+const feedImages = {}
+const articles = new Map()
+const input = new Map()
+try {
+  for (const row of JSON.parse(readFileSync(join(ROOT, '_issue_in.json'), 'utf8'))) input.set(row.eventId, row)
+} catch { console.warn('해설 원문 대조 자료를 찾을 수 없습니다.') }
 try {
   const feed = JSON.parse(readFileSync(join(ROOT, 'public', 'feed.json'), 'utf8'))
   for (const e of feed.events || []) {
+    articles.set(e.id, e)
     if (e.imageUrl && !String(e.imageUrl).includes('picsum')) {
       feedImages[e.id] = { imageUrl: e.imageUrl, imageSourceUrl: e.imageSourceUrl }
     }
@@ -58,8 +65,13 @@ const valid = (x) =>
   ![x.title, x.oneLine, x.whatHappened, x.meaning, x.impact, x.watch].some(corrupt)
 
 const NOW = new Date().toISOString()
-const fresh = incoming.filter(valid).map((x) => ({
+const fresh = incoming.filter(valid).filter(x => {
+  const row = input.get(x.eventId)
+  const ev = articles.get(x.eventId)
+  return row && ev && row.title === ev.title && sourceKey(row.sourceUrl) && sourceKey(row.sourceUrl) === sourceKey(ev._repUrl || ev.imageSourceUrl)
+}).map((x) => ({
   ...x,
+  sourceUrl: input.get(x.eventId).sourceUrl,
   terms: x.terms || [],
   createdAt: x.createdAt || NOW,
   ...(feedImages[x.eventId] || {}), // ② 연결된 사건의 대표 사진
@@ -74,8 +86,17 @@ if (existsSync(issuesPath)) {
 }
 
 // 합치기: 새 것 우선, 같은 사건은 새 것으로 교체
-const seen = new Set(fresh.map((x) => x.eventId).filter(Boolean))
-const merged = [...fresh, ...existing.filter((x) => !x.eventId || !seen.has(x.eventId))]
+const seen = new Set()
+const merged = []
+for (const issue of [...fresh, ...existing]) {
+  const event = linkedEvent(issue, [...articles.values()])
+  const key = event?.id || issueSource(issue) || issue.title
+  if (seen.has(key)) continue
+  seen.add(key)
+  // 옛 순번 기반 수동 표지는 무관한 사건에 재사용될 수 있다.
+  const imageUrl = !issue.sourceUrl && issue.imageUrl?.startsWith('/issue-img/') ? event?.imageUrl : issue.imageUrl
+  merged.push({ ...issue, imageUrl, eventId: event?.id, sourceUrl: issueSource(issue) || undefined })
+}
 
 // 오래된 것 정리 + 개수 제한
 const cutoff = Date.now() - KEEP_DAYS * 24 * 60 * 60 * 1000

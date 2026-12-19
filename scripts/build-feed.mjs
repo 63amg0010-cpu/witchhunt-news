@@ -7,7 +7,9 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
-import { mergeEvents } from './lib-merge.mjs'
+import { mergeEvents, prepareEvent, isPrediction } from '../shared/feed.mjs'
+import { outlets, outletFromUrl } from '../shared/outlets.mjs'
+import { fetchRetry } from './lib-fetch.mjs'
 import { classifyCategory } from './lib-category.mjs'
 import { sortForDisplay } from './lib-order.mjs'
 
@@ -98,125 +100,52 @@ const TOPICS = [
 
 // --- 전 진영·분야별 RSS (검색 키워드 사각지대 보강용 1차 후보) ---
 const FEEDS = [
-  { outlet: '한겨레', lean: 'prog', category: '정치', url: 'https://www.hani.co.kr/rss/politics/' },
-  { outlet: '한겨레', lean: 'prog', category: '경제', url: 'https://www.hani.co.kr/rss/economy/' },
-  { outlet: '한겨레', lean: 'prog', category: '사회', url: 'https://www.hani.co.kr/rss/society/' },
-  { outlet: '한겨레', lean: 'prog', category: '국제', url: 'https://www.hani.co.kr/rss/international/' },
-  { outlet: '경향신문', lean: 'prog', category: '정치', url: 'https://www.khan.co.kr/rss/rssdata/politic_news.xml' },
-  { outlet: '경향신문', lean: 'prog', category: '경제', url: 'https://www.khan.co.kr/rss/rssdata/economy_news.xml' },
-  { outlet: '경향신문', lean: 'prog', category: '사회', url: 'https://www.khan.co.kr/rss/rssdata/society_news.xml' },
-  { outlet: '경향신문', lean: 'prog', category: '국제', url: 'https://www.khan.co.kr/rss/rssdata/kh_world.xml' },
-  { outlet: '오마이뉴스', lean: 'prog', category: '사회', url: 'http://rss.ohmynews.com/rss/ohmynews.xml' },
-  { outlet: '오마이뉴스', lean: 'prog', category: '정치', url: 'http://rss.ohmynews.com/rss/politics.xml' },
-  { outlet: '프레시안', lean: 'prog', category: '사회', url: 'https://www.pressian.com/api/v3/site/rss/news' },
-  { outlet: '프레시안', lean: 'prog', category: '정치', url: 'https://www.pressian.com/api/v3/site/rss/section/65' },
-  { outlet: '미디어오늘', lean: 'prog', category: '사회', url: 'http://www.mediatoday.co.kr/rss/allArticle.xml' },
-  { outlet: '연합뉴스', lean: 'center', category: '정치', url: 'https://www.yna.co.kr/rss/politics.xml' },
-  { outlet: '연합뉴스', lean: 'center', category: '경제', url: 'https://www.yna.co.kr/rss/economy.xml' },
-  { outlet: '연합뉴스', lean: 'center', category: '사회', url: 'https://www.yna.co.kr/rss/society.xml' },
-  { outlet: '연합뉴스', lean: 'center', category: '국제', url: 'https://www.yna.co.kr/rss/international.xml' },
-  { outlet: 'SBS', lean: 'center', category: '정치', url: 'https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=01' },
-  { outlet: 'SBS', lean: 'center', category: '경제', url: 'https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=02' },
-  { outlet: 'SBS', lean: 'center', category: '사회', url: 'https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=03' },
-  { outlet: 'SBS', lean: 'center', category: '국제', url: 'https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=07' },
-  { outlet: '서울신문', lean: 'center', category: '정치', url: 'https://www.seoul.co.kr/xml/rss/rss_politics.xml' },
-  { outlet: '서울신문', lean: 'center', category: '경제', url: 'https://www.seoul.co.kr/xml/rss/rss_economy.xml' },
-  { outlet: '서울신문', lean: 'center', category: '사회', url: 'https://www.seoul.co.kr/xml/rss/rss_society.xml' },
-  { outlet: '서울신문', lean: 'center', category: '국제', url: 'https://www.seoul.co.kr/xml/rss/rss_international.xml' },
-  { outlet: '조선일보', lean: 'cons', category: '정치', url: 'https://www.chosun.com/arc/outboundfeeds/rss/category/politics/?outputType=xml' },
-  { outlet: '조선일보', lean: 'cons', category: '경제', url: 'https://www.chosun.com/arc/outboundfeeds/rss/category/economy/?outputType=xml' },
-  { outlet: '조선일보', lean: 'cons', category: '사회', url: 'https://www.chosun.com/arc/outboundfeeds/rss/category/national/?outputType=xml' },
-  { outlet: '조선일보', lean: 'cons', category: '국제', url: 'https://www.chosun.com/arc/outboundfeeds/rss/category/international/?outputType=xml' },
-  { outlet: '동아일보', lean: 'cons', category: '정치', url: 'https://rss.donga.com/politics.xml' },
-  { outlet: '동아일보', lean: 'cons', category: '경제', url: 'https://rss.donga.com/economy.xml' },
-  { outlet: '동아일보', lean: 'cons', category: '사회', url: 'https://rss.donga.com/national.xml' },
-  { outlet: '동아일보', lean: 'cons', category: '국제', url: 'https://rss.donga.com/international.xml' },
-  { outlet: '한국경제', lean: 'cons', category: '정치', url: 'https://www.hankyung.com/feed/politics' },
-  { outlet: '한국경제', lean: 'cons', category: '경제', url: 'https://www.hankyung.com/feed/economy' },
-  { outlet: '한국경제', lean: 'cons', category: '사회', url: 'https://www.hankyung.com/feed/society' },
-  { outlet: '한국경제', lean: 'cons', category: '국제', url: 'https://www.hankyung.com/feed/international' },
-  { outlet: '세계일보', lean: 'cons', category: '정치', url: 'https://www.segye.com/Articles/RSSList/segye_politic.xml' },
-  { outlet: '세계일보', lean: 'cons', category: '경제', url: 'https://www.segye.com/Articles/RSSList/segye_economy.xml' },
-  { outlet: '세계일보', lean: 'cons', category: '사회', url: 'https://www.segye.com/Articles/RSSList/segye_society.xml' },
-  { outlet: '세계일보', lean: 'cons', category: '국제', url: 'https://www.segye.com/Articles/RSSList/segye_international.xml' },
-  { outlet: '뉴시스', lean: 'center', category: '정치', url: 'https://www.newsis.com/RSS/politics.xml' },
-  { outlet: '뉴시스', lean: 'center', category: '경제', url: 'https://www.newsis.com/RSS/economy.xml' },
-  { outlet: '뉴시스', lean: 'center', category: '사회', url: 'https://www.newsis.com/RSS/society.xml' },
-  { outlet: '뉴시스', lean: 'center', category: '국제', url: 'https://www.newsis.com/RSS/international.xml' },
+  { outlet: '한겨레', category: '정치', url: 'https://www.hani.co.kr/rss/politics/' },
+  { outlet: '한겨레', category: '경제', url: 'https://www.hani.co.kr/rss/economy/' },
+  { outlet: '한겨레', category: '사회', url: 'https://www.hani.co.kr/rss/society/' },
+  { outlet: '한겨레', category: '국제', url: 'https://www.hani.co.kr/rss/international/' },
+  { outlet: '경향신문', category: '정치', url: 'https://www.khan.co.kr/rss/rssdata/politic_news.xml' },
+  { outlet: '경향신문', category: '경제', url: 'https://www.khan.co.kr/rss/rssdata/economy_news.xml' },
+  { outlet: '경향신문', category: '사회', url: 'https://www.khan.co.kr/rss/rssdata/society_news.xml' },
+  { outlet: '경향신문', category: '국제', url: 'https://www.khan.co.kr/rss/rssdata/kh_world.xml' },
+  { outlet: '오마이뉴스', category: '사회', url: 'http://rss.ohmynews.com/rss/ohmynews.xml' },
+  { outlet: '오마이뉴스', category: '정치', url: 'http://rss.ohmynews.com/rss/politics.xml' },
+  { outlet: '프레시안', category: '사회', url: 'https://www.pressian.com/api/v3/site/rss/news' },
+  { outlet: '프레시안', category: '정치', url: 'https://www.pressian.com/api/v3/site/rss/section/65' },
+  { outlet: '미디어오늘', category: '사회', url: 'http://www.mediatoday.co.kr/rss/allArticle.xml' },
+  { outlet: '연합뉴스', category: '정치', url: 'https://www.yna.co.kr/rss/politics.xml' },
+  { outlet: '연합뉴스', category: '경제', url: 'https://www.yna.co.kr/rss/economy.xml' },
+  { outlet: '연합뉴스', category: '사회', url: 'https://www.yna.co.kr/rss/society.xml' },
+  { outlet: '연합뉴스', category: '국제', url: 'https://www.yna.co.kr/rss/international.xml' },
+  { outlet: 'SBS', category: '정치', url: 'https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=01' },
+  { outlet: 'SBS', category: '경제', url: 'https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=02' },
+  { outlet: 'SBS', category: '사회', url: 'https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=03' },
+  { outlet: 'SBS', category: '국제', url: 'https://news.sbs.co.kr/news/SectionRssFeed.do?sectionId=07' },
+  { outlet: '서울신문', category: '정치', url: 'https://www.seoul.co.kr/xml/rss/rss_politics.xml' },
+  { outlet: '서울신문', category: '경제', url: 'https://www.seoul.co.kr/xml/rss/rss_economy.xml' },
+  { outlet: '서울신문', category: '사회', url: 'https://www.seoul.co.kr/xml/rss/rss_society.xml' },
+  { outlet: '서울신문', category: '국제', url: 'https://www.seoul.co.kr/xml/rss/rss_international.xml' },
+  { outlet: '조선일보', category: '정치', url: 'https://www.chosun.com/arc/outboundfeeds/rss/category/politics/?outputType=xml' },
+  { outlet: '조선일보', category: '경제', url: 'https://www.chosun.com/arc/outboundfeeds/rss/category/economy/?outputType=xml' },
+  { outlet: '조선일보', category: '사회', url: 'https://www.chosun.com/arc/outboundfeeds/rss/category/national/?outputType=xml' },
+  { outlet: '조선일보', category: '국제', url: 'https://www.chosun.com/arc/outboundfeeds/rss/category/international/?outputType=xml' },
+  { outlet: '동아일보', category: '정치', url: 'https://rss.donga.com/politics.xml' },
+  { outlet: '동아일보', category: '경제', url: 'https://rss.donga.com/economy.xml' },
+  { outlet: '동아일보', category: '사회', url: 'https://rss.donga.com/national.xml' },
+  { outlet: '동아일보', category: '국제', url: 'https://rss.donga.com/international.xml' },
+  { outlet: '한국경제', category: '정치', url: 'https://www.hankyung.com/feed/politics' },
+  { outlet: '한국경제', category: '경제', url: 'https://www.hankyung.com/feed/economy' },
+  { outlet: '한국경제', category: '사회', url: 'https://www.hankyung.com/feed/society' },
+  { outlet: '한국경제', category: '국제', url: 'https://www.hankyung.com/feed/international' },
+  { outlet: '세계일보', category: '정치', url: 'https://www.segye.com/Articles/RSSList/segye_politic.xml' },
+  { outlet: '세계일보', category: '경제', url: 'https://www.segye.com/Articles/RSSList/segye_economy.xml' },
+  { outlet: '세계일보', category: '사회', url: 'https://www.segye.com/Articles/RSSList/segye_society.xml' },
+  { outlet: '세계일보', category: '국제', url: 'https://www.segye.com/Articles/RSSList/segye_international.xml' },
+  { outlet: '뉴시스', category: '정치', url: 'https://www.newsis.com/RSS/politics.xml' },
+  { outlet: '뉴시스', category: '경제', url: 'https://www.newsis.com/RSS/economy.xml' },
+  { outlet: '뉴시스', category: '사회', url: 'https://www.newsis.com/RSS/society.xml' },
+  { outlet: '뉴시스', category: '국제', url: 'https://www.newsis.com/RSS/international.xml' },
 ]
-
-// --- 도메인 → 언론사명 + 성향 ---
-const DOMAIN_OUTLET = {
-  'hani.co.kr': { name: '한겨레', lean: 'prog' },
-  'khan.co.kr': { name: '경향신문', lean: 'prog' },
-  'ohmynews.com': { name: '오마이뉴스', lean: 'prog' },
-  'pressian.com': { name: '프레시안', lean: 'prog' },
-  'mediatoday.co.kr': { name: '미디어오늘', lean: 'prog' },
-  'newstapa.org': { name: '뉴스타파', lean: 'prog' },
-  'vop.co.kr': { name: '민중의소리', lean: 'prog' },
-  'imbc.com': { name: 'MBC', lean: 'prog' },
-  'yna.co.kr': { name: '연합뉴스', lean: 'center' },
-  'yonhapnewstv.co.kr': { name: '연합뉴스TV', lean: 'center' },
-  'news1.kr': { name: '뉴스1', lean: 'center' },
-  'newsis.com': { name: '뉴시스', lean: 'center' },
-  'kbs.co.kr': { name: 'KBS', lean: 'center' },
-  'ytn.co.kr': { name: 'YTN', lean: 'center' },
-  'sbs.co.kr': { name: 'SBS', lean: 'center' },
-  'hankookilbo.com': { name: '한국일보', lean: 'center' },
-  'seoul.co.kr': { name: '서울신문', lean: 'center' },
-  'kmib.co.kr': { name: '국민일보', lean: 'center' },
-  'nocutnews.co.kr': { name: '노컷뉴스', lean: 'center' },
-  'jtbc.co.kr': { name: 'JTBC', lean: 'center' },
-  'mt.co.kr': { name: '머니투데이', lean: 'center' },
-  'asiae.co.kr': { name: '아시아경제', lean: 'center' },
-  'heraldcorp.com': { name: '헤럴드경제', lean: 'center' },
-  'edaily.co.kr': { name: '이데일리', lean: 'center' },
-  'fnnews.com': { name: '파이낸셜뉴스', lean: 'center' },
-  'newspim.com': { name: '뉴스핌', lean: 'center' },
-  'ajunews.com': { name: '아주경제', lean: 'center' },
-  'etoday.co.kr': { name: '이투데이', lean: 'center' },
-  'bizwatch.co.kr': { name: '비즈워치', lean: 'center' },
-  'bloter.net': { name: '블로터', lean: 'center' },
-  'ddaily.co.kr': { name: '디지털데일리', lean: 'center' },
-  'zdnet.co.kr': { name: '지디넷코리아', lean: 'center' },
-  'sisain.co.kr': { name: '시사IN', lean: 'prog' },
-  'joongang.co.kr': { name: '중앙일보', lean: 'center' },
-  'joins.com': { name: '중앙일보', lean: 'center' },
-  // 전문지(크립토·예측시장·IT — 정파성 낮아 중도 취급)
-  'tokenpost.kr': { name: '토큰포스트', lean: 'center' },
-  'coinreaders.com': { name: '코인리더스', lean: 'center' },
-  'digitaltoday.co.kr': { name: '디지털투데이', lean: 'center' },
-  'blockmedia.co.kr': { name: '블록미디어', lean: 'center' },
-  'coindeskkorea.com': { name: '코인데스크코리아', lean: 'center' },
-  'decenter.kr': { name: '디센터', lean: 'center' },
-  'sisajournal.com': { name: '시사저널', lean: 'center' },
-  'etnews.com': { name: '전자신문', lean: 'center' },
-  'chosun.com': { name: '조선일보', lean: 'cons' },
-  'donga.com': { name: '동아일보', lean: 'cons' },
-  'munhwa.com': { name: '문화일보', lean: 'cons' },
-  'segye.com': { name: '세계일보', lean: 'cons' },
-  'tvchosun.com': { name: 'TV조선', lean: 'cons' },
-  'ichannela.com': { name: '채널A', lean: 'cons' },
-  'mbn.co.kr': { name: 'MBN', lean: 'cons' },
-  'hankyung.com': { name: '한국경제', lean: 'cons' },
-  'mk.co.kr': { name: '매일경제', lean: 'cons' },
-  'sedaily.com': { name: '서울경제', lean: 'cons' },
-  'dt.co.kr': { name: '디지털타임스', lean: 'cons' },
-  'dailian.co.kr': { name: '데일리안', lean: 'cons' },
-}
-function outletFromUrl(url) {
-  if (!url) return null
-  let host = ''
-  try {
-    host = new URL(url).hostname.replace(/^www\./, '')
-  } catch {
-    return null
-  }
-  for (const d of Object.keys(DOMAIN_OUTLET)) {
-    if (host === d || host.endsWith('.' + d)) return DOMAIN_OUTLET[d]
-  }
-  return null
-}
 
 const stripHtml = (s) =>
   s
@@ -288,7 +217,7 @@ const ageMs = (p) => {
 
 async function fetchNaver(query) {
   const url = `https://openapi.naver.com/v1/search/news.json?query=${encodeURIComponent(query)}&display=100&sort=date`
-  const res = await fetch(url, {
+  const res = await fetchRetry(url, {
     headers: { 'X-Naver-Client-Id': NAVER_ID, 'X-Naver-Client-Secret': NAVER_SECRET },
   })
   if (!res.ok) throw new Error(`naver ${res.status}`)
@@ -339,7 +268,7 @@ function parseRss(xml, outlet) {
     let link = pick('link')
     if (!link) { const g = seg.match(/<link[^>]*href=["']([^"']+)/i); link = g ? g[1] : '' }
     if (title && link) {
-      items.push({ title, url: link, outlet, lean: 'prog', pubDate: pick('pubDate') || pick('dc:date'), summary: pick('description') })
+      items.push({ title, url: link, outlet, pubDate: pick('pubDate') || pick('dc:date'), summary: pick('description') })
     }
   }
   return items
@@ -352,7 +281,8 @@ async function fetchRss(url, outlet) {
     const r = await fetch(url, { redirect: 'follow', signal: ctrl.signal, headers: { 'User-Agent': 'Mozilla/5.0' } })
     clearTimeout(timer)
     return parseRss(await r.text(), outlet)
-  } catch {
+  } catch (err) {
+    console.warn('RSS 수집 실패', outlet, err.message)
     return []
   }
 }
@@ -375,7 +305,7 @@ async function collectFeedPool() {
         // 날짜 태그가 없는 RSS(한겨레 등)는 날짜를 NOW로 속이지 않고 비워둔다(옛 기사가 최신으로 둔갑 방지). 단, 거르지는 않는다.
         pubDate: a.pubDate && !Number.isNaN(Date.parse(a.pubDate)) ? a.pubDate : undefined,
         outlet: feed.outlet,
-        lean: feed.lean,
+        lean: outlets.get(feed.outlet) ?? 'unknown',
         category: feed.category,
       }))
       .filter((a) => !a.pubDate || ageMs(a.pubDate) <= MAX_AGE)
@@ -439,12 +369,7 @@ function coreTokens(title) {
 
 // 진보 RSS 기사를 제목이 겹치는 사건에 붙인다 (같은 사건의 진보 시각 보강)
 function enrichWithProg(events, progArticles) {
-  // 멱등성: 이전에 붙인 진보 기사는 일단 모두 제거하고 현재 RSS·현재 규칙으로 다시 매칭
-  for (const e of events) {
-    const removedOutlets = new Set(e.articles.filter((a) => a.lean === 'prog').map((a) => a.outlet))
-    e.articles = e.articles.filter((a) => a.lean !== 'prog')
-    e.outletCount = Math.max(0, (e.outletCount || 0) - removedOutlets.size)
-  }
+  // 이미 확인한 원문은 유지한다. RSS가 한 번 비어도 근거 링크가 사라지지 않는다.
   // 사건은 대표 제목의 '주절'(…앞)만 사용 — 곁가지 문구로 엉뚱한 기사가 붙는 걸 막음
   const evToks = events.map((e) => ({ e, toks: coreTokens(e.title) }))
   const tokenDocFreq = new Map()
@@ -483,15 +408,14 @@ function enrichWithProg(events, progArticles) {
         bestRareRescued = s === 2 && hasRareShared
       }
     }
-    // 진보는 비교를 위해 자리 제한을 넉넉히(12) — 큰 사건이 이미 8개로 꽉 차도 진보가 들어가게
-    if (!best || best.articles.length >= 12) continue
+    if (!best) continue
     if (best.articles.some((x) => x.outlet === a.outlet)) continue // 같은 매체 중복 방지
     best.articles.push({
       id: `${best.id}-p${best.articles.length}`,
       outlet: a.outlet, lean: 'prog', title: a.title, url: a.url,
       timeAgo: timeAgo(a.pubDate), publishedAt: articlePublishedAt(a.pubDate), summary: a.summary || undefined,
     })
-    best.outletCount = (best.outletCount || 0) + 1
+    best.outletCount = Math.max(best.articles.length, best.outletCount || 0)
     // ⚠️ 사건 시각(publishedAt)은 갱신하지 않는다.
     //    진보 기사가 더 최신이라고 시각을 덮으면, 어제 사건이 '방금 뉴스'처럼 표시되고
     //    맨 위로 올라온다. 사건이 처음 벌어진 시각을 그대로 둔다.
@@ -508,6 +432,7 @@ function enrichWithProg(events, progArticles) {
 
 function buildEvents(topic, cands) {
   const fresh = cands
+    .filter((c) => topic.category !== '예측시장' || isPrediction(c.title, c.summary))
     .filter((c) => c.lean !== 'unknown')
     .filter((c) => ageMs(c.pubDate) <= MAX_AGE)
     .sort((a, b) => ageMs(a.pubDate) - ageMs(b.pubDate))
@@ -521,7 +446,6 @@ function buildEvents(topic, cands) {
     for (const c of members) {
       if (seen.has(c.outlet)) continue
       seen.add(c.outlet); picked.push(c)
-      if (picked.length >= 8) break
     }
     if (picked.length < 2) continue
     // 사건 시각 = 묶인 기사 중 '가장 최근' 보도 시각 (대표기사가 아니라 최신 기준)
@@ -553,7 +477,7 @@ function buildEvents(topic, cands) {
       frameProg: prog ? prog.title : '진보 성향으로 분류된 기사가 적습니다.',
       frameCons: cons ? cons.title : '보수 성향으로 분류된 기사가 적습니다.',
       firstSeen: NOW, // 처음 등장 시각 (누적/3일 유지용)
-      articles: picked.map((c, i) => ({
+      articles: members.map((c, i) => ({
         id: `${topic.id}-c${idx}-a${i}`,
         outlet: c.outlet, lean: c.lean, title: c.title, url: c.url,
         timeAgo: timeAgo(c.pubDate), publishedAt: articlePublishedAt(c.pubDate), summary: c.summary || undefined,
@@ -580,7 +504,6 @@ function buildEventsFromFeeds(feedPool) {
     for (const c of members) {
       if (seen.has(c.outlet)) continue
       seen.add(c.outlet); picked.push(c)
-      if (picked.length >= 8) break
     }
     if (picked.length < 2) continue
     const newestMs = Math.max(...picked.map((c) => Date.parse(c.pubDate)).filter((t) => !Number.isNaN(t)), 0)
@@ -611,7 +534,7 @@ function buildEventsFromFeeds(feedPool) {
       frameProg: prog ? prog.title : '진보 성향으로 분류된 기사가 없습니다.',
       frameCons: cons ? cons.title : '보수 성향으로 분류된 기사가 없습니다.',
       firstSeen: NOW,
-      articles: picked.map((c, i) => ({
+      articles: members.map((c, i) => ({
         id: `rss-c${idx}-a${i}`,
         outlet: c.outlet, lean: c.lean, title: c.title, url: c.url,
         timeAgo: timeAgo(c.pubDate), publishedAt: articlePublishedAt(c.pubDate), summary: c.summary || undefined,
@@ -641,6 +564,10 @@ async function main() {
   const rssEvents = buildEventsFromFeeds(feedPool)
   all.push(...rssEvents)
   console.log(`RSS 1차 후보 사건 ${rssEvents.length}건 생성`)
+  if (!all.length) {
+    console.error('새로 수집한 사건이 없어 기존 피드와 수집 시각을 유지합니다.')
+    process.exit(1)
+  }
   // 기존 피드 불러오기 (누적: 어제·이전 사건을 안 지우고 함께 둠)
   let oldEvents = []
   try {
@@ -714,27 +641,14 @@ async function main() {
   // 진보 RSS 기사를 최종 사건들에 붙임 (같은 사건의 진보 시각 보강)
   const { added: progAdded, rareAdded: progRareAdded } = enrichWithProg(events, progArticles)
   console.log(`진보 RSS ${progArticles.length}건 수집 → 사건에 ${progAdded}건 보강 (희소 단어 조건으로 ${progRareAdded}건 추가)`)
-  // 사건 번호(id) 중복 방지: 어제·오늘 사건이 같은 번호를 달고 둘 다 남는 경우를 막는다.
-  // (중복이면 -b, -c … 를 붙여 고유하게. 앱에서 엉뚱한 사건이 열리거나 요약이 잘못 적용되는 걸 방지)
-  const usedIds = new Set()
-  for (const ev of events) {
-    if (!usedIds.has(ev.id)) { usedIds.add(ev.id); continue }
-    let suffix = 'b'
-    while (usedIds.has(`${ev.id}-${suffix}`)) suffix = String.fromCharCode(suffix.charCodeAt(0) + 1)
-    ev.id = `${ev.id}-${suffix}`
-    usedIds.add(ev.id)
-  }
-  // 기사 번호(id)도 사건 안에서 고유하게 다시 매김 — 합칠 때 같은 번호가 겹쳐 React key 충돌나는 것 방지
-  for (const ev of events) {
-    ev.articles.forEach((a, i) => { a.id = `${ev.id}-a${i}` })
-  }
+  for (const event of events) prepareEvent(event)
   console.log(`새 ${all.length} + 기존 ${oldEvents.length} → 합쳐서 ${merged.length}개 → ${events.length}개 유지. 새 사건 사진/설명 가져오는 중...`)
   // 사진/설명은 아직 없는(새) 사건만 — 기존 사건은 그대로 둠
   for (const ev of events) {
     if (!ev.imageUrl || ev.imageUrl.includes('picsum')) {
       const og = await fetchOg(ev._repUrl)
       if (og.image) ev.imageUrl = og.image
-      if (og.description && og.description.length > (ev.summary || '').length) ev.summary = og.description
+      if (!ev.background && og.description && og.description.length > (ev.summary || '').length) ev.summary = og.description
     }
   }
 

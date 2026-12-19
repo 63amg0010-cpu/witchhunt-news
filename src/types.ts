@@ -34,6 +34,7 @@ export interface IssueIntent {
   text: string // 그렇게 보는 이유
 }
 export interface IssueExplain {
+  sourceUrl?: string
   eventId?: string // 연결된 사건(있으면 그 뉴스로 이동)
   createdAt?: string
   imageUrl?: string // 썸네일 — 연결된 사건의 대표 사진을 재사용
@@ -51,6 +52,7 @@ export interface IssueExplain {
 
 // 한 진영의 논조 한 칸 (근거가 된 실제 기사로 이동할 수 있게 articleId를 함께 들고 있다)
 export interface ViewTake {
+  sourceUrl?: string
   lean: Lean
   outlet: string
   articleId: string
@@ -82,6 +84,7 @@ export interface NewsEvent {
   dominantLean?: Lean // 편향 경고일 때 어느 쪽으로 쏠렸는지
   frameProg: string // 진보 매체 제목 (프레임 차이 비교용)
   frameCons: string // 보수 매체 제목
+  history?: Article[]
   articles: Article[]
 }
 

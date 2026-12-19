@@ -1,0 +1,161 @@
+// 뉴스 수집기와 브라우저가 같은 기준으로 원문을 대조한다.
+import { outlets } from './outlets.mjs'
+
+export function isPrediction(title, summary = '') {
+  return /예측\s*시장|폴리마켓|polymarket|kalshi|칼시|칼씨|프[레리]딕션\s*마켓/i.test(title + ' ' + summary)
+}
+
+// 검색 순번은 회차마다 바뀐다. 원문 주소로 식별하고 병합 시 기존 사건 번호를 보존한다.
+export function sourceKey(raw) {
+  try {
+    const url = new URL(raw)
+    if (!['https:', 'http:'].includes(url.protocol)) return ''
+    url.hash = ''
+    for (const k of [...url.searchParams.keys()]) {
+      if (/^(utm_.*|fbclid|gclid)$/i.test(k) || (k === 'ref' && url.searchParams.get(k) === 'naver')) url.searchParams.delete(k)
+    }
+    return url.href
+  } catch { return '' }
+}
+
+function sourceId(prefix, url) {
+  // 두 32비트 값을 사용해 긴 주소를 짧은 표시용 키로 만든다. 원문 대조는 주소 전체로 한다.
+  let a = 2166136261, b = 5381
+  for (const ch of url) {
+    a = Math.imul(a ^ ch.charCodeAt(0), 16777619)
+    b = Math.imul(b, 33) ^ ch.charCodeAt(0)
+  }
+  return prefix + (a >>> 0).toString(36) + '-' + (b >>> 0).toString(36)
+}
+
+// 수동 표지를 사용했던 구형 해설은 작성 시점의 저장본에서 원문을 복구했다.
+// 번호가 재사용되므로 생성 시각과 함께 일치할 때만 사용한다.
+const restoredSources = new Map([
+  ['2026-12-18T21:11:48.636Z|p5-c0-b', 'https://news.kbs.co.kr/news/pc/view/view.do?ncd=8742630&ref=A'],
+  ['2026-12-18T03:12:28.186Z|i7-c0', 'https://news.kbs.co.kr/news/pc/view/view.do?ncd=8742612&ref=A'],
+])
+
+export function issueSource(issue) {
+  return sourceKey(issue.sourceUrl || issue.imageSourceUrl || restoredSources.get(issue.createdAt + '|' + issue.eventId))
+}
+
+export function linkedEvent(issue, events) {
+  const key = issueSource(issue)
+  if (!key) return undefined
+  const matches = events.filter(e => key === sourceKey(e._repUrl) || key === sourceKey(e.imageSourceUrl)
+    || [...e.articles, ...(e.history || [])].some(a => sourceKey(a.url) === key))
+  return matches.find(e => e.id === issue.eventId) || (matches.length === 1 ? matches[0] : undefined)
+}
+
+export function verifyViews(event) {
+  if (!event.views) return
+  for (const [side, lean] of [['left', 'prog'], ['right', 'cons']]) {
+    const v = event.views[side]
+    const article = event.articles.find(a => a.lean === lean && v?.lean === lean && a.outlet === v.outlet
+      && (v.sourceUrl ? sourceKey(v.sourceUrl) === sourceKey(a.url) : a.id === v.articleId))
+    if (!article || !v.text?.trim()) {
+      delete event.views
+      return
+    }
+    v.articleId = article.id
+    v.sourceUrl = article.url
+  }
+}
+
+export function prepareEvent(event) {
+  // 옛 자료는 번호를 다시 매기기 전에 매체와 기존 번호를 모두 확인한다.
+  verifyViews(event)
+  const byOutlet = new Map()
+  const archive = new Map()
+  const articles = [...event.articles, ...(event.history || [])]
+  for (const article of articles) {
+    const key = sourceKey(article.url)
+    const lean = outlets.get(article.outlet)
+    if (!key || !lean || !article.title || archive.has(key)) continue
+    const a = { ...article, lean, id: sourceId('a-', key) }
+    archive.set(key, a)
+    const prev = byOutlet.get(a.outlet)
+    if (!prev || (Date.parse(a.publishedAt) || 0) > (Date.parse(prev.publishedAt) || 0)) byOutlet.set(a.outlet, a)
+  }
+  event.articles = [...byOutlet.values()]
+  const earlier = [...archive.values()].filter(a => a !== byOutlet.get(a.outlet))
+    .sort((a, b) => (Date.parse(a.publishedAt) || 0) - (Date.parse(b.publishedAt) || 0))
+  if (earlier.length) {
+    event.history = (earlier.length > 80 ? [earlier[0], ...earlier.slice(-79)] : earlier).map(({id, title, outlet, url, lean, publishedAt}) => ({id, title, outlet, url, lean, publishedAt}))
+  } else delete event.history
+  if (!event.id?.startsWith('ev-')) {
+    const source = sourceKey(event._repUrl) || sourceKey(event.imageSourceUrl) || sourceKey(event.articles[0]?.url)
+    event.id = sourceId('ev-', source || event.title)
+  }
+  if (event.category === '예측시장' && !isPrediction(event.title, event.summary)) event.category = '사회'
+  event.outletCount = Math.max(event.articles.length, event.outletCount || 0)
+  verifyViews(event)
+  return event
+}
+
+// 표기와 띄어쓰기가 달라도 일치하는지 확인한다. 한 매체의 겹치는 단어 두 개만으로 합치지 않는다.
+function compact(title) {
+  return title.toLowerCase().replace(/\[(?:속보|단독|종합)\]/g, '')
+    .replace(/靑/g, '청와대').replace(/한미\s*정상/g, '한미정상').replace(/골프\s*라운딩/g, '골프회동')
+    .replace(/ecb/g, '유럽중앙은행').replace(/세\s*번째/g, '3번째')
+    .replace(/[^가-힣a-z0-9]/g, '')
+}
+function signature(e) {
+  const titles = [e.title, ...e.articles.map(a => a.title)].map(compact)
+  const texts = new Set(titles.filter(t => t.length >= 12))
+  const urls = new Set([e._repUrl, ...e.articles.map(a => a.url)].map(sourceKey).filter(Boolean))
+  const pieces = new Set()
+  for (const title of texts) {
+    for (let i = 0; i <= title.length - 4; i++) pieces.add(title.slice(i, i+4))
+  }
+  return { urls, texts, pieces, primary: titles[0], date: Date.parse(e.publishedAt) }
+}
+function overlap(a, b) {
+  let shared = 0
+  for (const item of a) if (b.has(item)) shared++
+  return shared
+}
+function sameEvent(a, b) {
+  if (overlap(a.urls, b.urls) >= 2) return true
+  if (Math.abs(a.date - b.date) > 36 * 3600000) return false
+  if (a.primary.length >= 12 && a.primary === b.primary) return true
+  if (overlap(a.texts, b.texts) >= 2) return true
+  const n = Math.min(a.pieces.size, b.pieces.size)
+  if (n < 8) return false
+  const shared = overlap(a.pieces, b.pieces)
+  const sharedMain = Array.from({length: a.primary.length - 3}, (_, i) => a.primary.slice(i,i+4)).filter(t => b.primary.includes(t)).length
+  if (sharedMain < 3) return false
+  return shared >= Math.max(8, n * 0.35) ||
+    (shared >= 10 && shared >= n * 0.16 && a.primary.slice(0, 8) === b.primary.slice(0, 8))
+}
+
+export function mergeEvents(events) {
+  const groups = []
+  // 이전 회차의 번호와 이미 작성한 해설을 우선 유지한다.
+  const rank = e => (e.id?.startsWith('ev-') ? 4 : 0) + (e.background ? 2 : 0) + (e.views ? 1 : 0)
+  for (const event of [...events].sort((a,b) => rank(b)-rank(a) || b.outletCount-a.outletCount)) {
+    const ev = prepareEvent(event)
+    if (!ev.articles.length) continue
+    const sig = signature(ev)
+    const match = groups.find(g => g.event.id === ev.id || sameEvent(g.sig, sig))
+    if (!match) {
+      groups.push({ event: ev, sig })
+      continue
+    }
+    const target = match.event
+    target.articles.push(...ev.articles)
+    target.history = [...(target.history || []), ...(ev.history || [])]
+    target.outletCount = Math.max(target.outletCount, ev.outletCount)
+    if (!target.background && ev.background) {
+      target.summary = ev.summary
+      target.background = ev.background
+    }
+    if (ev.importance) target.importance = Math.max(target.importance || 0, ev.importance)
+    for (const field of ['firstSeen', 'publishedAt']) {
+      if (ev[field] && (!target[field] || ev[field] < target[field])) target[field] = ev[field]
+    }
+    prepareEvent(target)
+    for (const url of sig.urls) match.sig.urls.add(url)
+  }
+  return groups.map(g => g.event)
+}
