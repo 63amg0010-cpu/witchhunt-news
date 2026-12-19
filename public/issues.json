@@ -1,8 +1,8 @@
 {
- "generatedAt": "2026-12-18T21:11:48.636Z",
+ "generatedAt": "2026-12-19T09:08:04.682Z",
  "issues": [
   {
-   "eventId": "e9-c0",
+   "eventId": "ev-1p4ckvx-1vvpqxl",
    "category": "경제",
    "title": "한국은행 이전, 왜 맞서나",
    "oneLine": "한국은행을 지방으로 옮기자는 정부와 반대하는 한은이 맞서면서, 이전을 누가 어떤 절차로 결정할지가 쟁점이 됐어요.",
@@ -32,10 +32,11 @@
    "watch": "정부가 발표하는 공식 이전 대상과 일정에 한국은행이 실제로 포함되는지 확인하면 돼요. 한은과의 협의가 이뤄지는지, 국회에서 필요한 법 개정 절차를 밟는지도 중요한 판단 기준이에요. 환율이나 채권금리가 움직이더라도 다른 경제 요인이 함께 작용할 수 있으니, 변화 전체를 이전 논란 탓으로 돌리지는 않아야 해요.",
    "createdAt": "2026-12-18T21:11:48.636Z",
    "imageUrl": "https://img.newspim.com/news/2026/12/16/261216165718836_t1.jpg",
-   "imageSourceUrl": "https://www.newspim.com/news/view/20261219000022"
+   "imageSourceUrl": "https://www.newspim.com/news/view/20261219000022",
+   "sourceUrl": "https://www.newspim.com/news/view/20261219000022"
   },
   {
-   "eventId": "p5-c0-b",
+   "eventId": "ev-1v5fkex-n0z54v",
    "category": "사회",
    "title": "박정훈 영장 쓴 군검사들 무죄",
    "oneLine": "박정훈 전 수사단장이 무죄인 것과 별개로, 군검사들이 거짓임을 알면서 구속영장 청구서를 썼다는 혐의는 인정되지 않았어요.",
@@ -68,10 +69,11 @@
    "impact": "이 판결이 일반인의 생활비나 일상에 당장 직접 영향을 주는 것은 아니에요. 다만 수사기관이 사람을 가두려고 할 때 어떤 근거를 제시해야 하는지는 누구에게나 중요한 권리 문제예요. 억울한 수사를 받은 사실과 수사 담당자를 형사처벌할 수 있는지는 별도로 따져야 한다는 점도 보여줘요. 관련 뉴스를 볼 때 누구의 어떤 혐의가 무죄인지 구분하면, 서로 다른 판결을 모순처럼 받아들이는 일을 줄일 수 있어요.",
    "watch": "이 혐의들에 대한 무죄는 대법원에서 확정됐으므로, 선고가 더 남아 있는 사건처럼 볼 필요는 없어요. 관련 후속 보도에서는 확정된 무죄의 범위와 별도로 유죄가 된 국감 불출석 혐의를 구분해 보면 돼요. 수사 과정 전체에 대한 평가가 나올 때도, 이번 재판이 실제로 판단한 범위와 그 밖의 주장을 나눠 확인하는 것이 좋아요.",
    "createdAt": "2026-12-18T21:11:48.636Z",
-   "imageUrl": "/issue-img/election.png"
+   "imageUrl": "http://news.kbs.co.kr/data/news/2026/12/18/20261218_JfmILG.jpg",
+   "sourceUrl": "https://news.kbs.co.kr/news/pc/view/view.do?ncd=8742630&ref=A"
   },
   {
-   "eventId": "p4-c0",
+   "eventId": "ev-xzhay5-1fq41s5",
    "category": "국제",
    "title": "일본 안보계획에 또 담긴 독도 주장",
    "oneLine": "일본이 독도에 대한 기존 주장을 유지하면서 군사력 확대 계획을 내놓자, 한국 정부가 강하게 항의했어요.",
@@ -105,10 +107,10 @@
    "watch": "일본의 잠수함 도입 검토가 실제 결정과 예산 편성으로 이어지는지 보면 돼요. 한국 정부의 항의 이후 일본이 독도 관련 문구나 설명을 바꾸는지도 확인할 부분이에요. 영토 문제에 대한 대응과 필요한 안보 협력이 이후 한일 협의에서 각각 어떻게 다뤄지는지도 지켜보면 돼요.",
    "createdAt": "2026-12-18T15:11:15.340Z",
    "imageUrl": "https://img1.newsis.com/2026/12/18/NISI20261218_0002324359_web.jpg",
-   "imageSourceUrl": "https://www.newsis.com/view/NISX20261218_0003915718"
+   "imageSourceUrl": "https://www.newsis.com/view/NISX20261218_0003915718",
+   "sourceUrl": "https://www.newsis.com/view/NISX20261218_0003915718"
   },
   {
-   "eventId": "i6-c0",
    "category": "정치",
    "title": "군 지휘부 후보의 위법 명령 거부 약속",
    "oneLine": "김규하 합참의장 후보자가 12·3 비상계엄에 사과하며, 법에 어긋나는 명령을 거부하고 재발을 막겠다고 약속했어요.",
@@ -142,10 +144,10 @@
    "watch": "김 후보자의 임명 여부와 이후 재발 방지 방안이 구체적으로 제시되는지 확인하면 돼요. 위법한 명령을 가려내는 기준, 보고·거부 절차, 장병 교육이 마련되는지 살펴볼 필요가 있어요. 정치적 중립을 지키겠다는 약속과 외부 위협에 대비하겠다는 계획이 실제 군 운영에서 함께 이행되는지도 지켜보면 돼요.",
    "createdAt": "2026-12-18T15:11:15.340Z",
    "imageUrl": "https://img1.newsis.com/2026/12/17/NISI20261217_0021571932_web.jpg",
-   "imageSourceUrl": "https://www.newsis.com/view/NISX20261217_0003913946"
+   "imageSourceUrl": "https://www.newsis.com/view/NISX20261217_0003913946",
+   "sourceUrl": "https://www.newsis.com/view/NISX20261217_0003913946"
   },
   {
-   "eventId": "s3-c0",
    "category": "사회",
    "title": "한국은행 이전 논란, 파업까지 가나",
    "oneLine": "한국은행을 지방으로 옮기는 논의를 두고 은행 측은 금융 기능 훼손을 걱정하고, 여당은 공식 방침도 나오기 전 대응이 지나치다고 비판하고 있어요.",
@@ -179,10 +181,10 @@
    "watch": "우선 12월 23일 정부 발표에 한국은행이 포함되는지, 포함된다면 이전 지역과 일정이 구체적으로 제시되는지 확인하면 돼요. 노조가 찬반투표를 실제로 진행하는지와 그 결과, 업무 차질에 대비한 방안도 함께 볼 필요가 있어요. 정부와 한국은행이 협의를 시작하고 업무 영향에 관한 구체적인 근거를 내놓는다면 갈등을 판단할 단서가 될 수 있어요.",
    "createdAt": "2026-12-18T09:11:43.162Z",
    "imageUrl": "https://wimg.heraldcorp.com/news/cms/2026/12/17/news-p.v1.20261217.d033120b568a452a95e76196df22c2ac_P1.jpg",
-   "imageSourceUrl": "https://biz.heraldcorp.com/article/10972593?ref=naver"
+   "imageSourceUrl": "https://biz.heraldcorp.com/article/10972593?ref=naver",
+   "sourceUrl": "https://biz.heraldcorp.com/article/10972593"
   },
   {
-   "eventId": "i8-c0",
    "category": "국제",
    "title": "미국·이란, 연락해도 협상은 제자리",
    "oneLine": "이란은 미국과 다른 나라를 통해 메시지를 주고받고 있지만, 본격적으로 합의안을 논의하는 협상은 없다고 밝혔어요.",
@@ -212,10 +214,10 @@
    "watch": "양쪽이 협상 시작을 공식적으로 확인하는지, 구체적인 의제나 일정이 나오는지를 보면 연락 단계에서 진전됐는지 알 수 있어요. 이란이 요구하는 6월 종전 양해각서의 조건 가운데 무엇이 이행되는지도 중요한 판단 기준이에요. 호르무즈 해협 주변에서 선박 공격이 줄고 운항이 안정되는지까지 확인해야 외교적 대화가 실제 위험 감소로 이어지는지 판단할 수 있어요.",
    "createdAt": "2026-12-18T09:11:43.162Z",
    "imageUrl": "https://img.newspim.com/news/2026/12/18/2612181416345680_137_tc.jpg",
-   "imageSourceUrl": "https://www.newspim.com/news/view/20261218000836"
+   "imageSourceUrl": "https://www.newspim.com/news/view/20261218000836",
+   "sourceUrl": "https://www.newspim.com/news/view/20261218000836"
   },
   {
-   "eventId": "i7-c0",
    "category": "국제",
    "title": "미국·이란, 연락해도 협상은 멈춰",
    "oneLine": "이란은 미국과 연락은 이어가지만 본격적인 협상은 없다며, 해상 봉쇄 압박이 커지면 협상 조건을 더 높일 수 있다고 밝혔어요.",
@@ -248,10 +250,10 @@
    "impact": "한국에 있는 독자에게도 원유 운송의 불안은 기름값과 물건을 나르는 비용을 통해 영향을 줄 수 있어요. 배의 운항이 실제로 얼마나 막히고 얼마나 오래 이어지는지가 중요해요. 다만 제공된 기사에는 국내 기름값이나 물가가 얼마나 달라졌는지 나와 있지 않아요. 선박 공격 소식만으로 생활비가 곧바로 특정 수준까지 오른다고 단정할 수는 없어요.",
    "watch": "미국과 이란의 연락이 구체적인 협상 일정과 조건 조율로 이어지는지 확인하면 돼요. 이란이 요구하는 6월 합의 조건의 이행 여부와 해상 봉쇄의 변화도 함께 살펴봐야 해요. 선박 피해가 추가로 확인되는지, 호르무즈 해협에서 원유 운송이 실제로 얼마나 차질을 빚는지도 중요한 판단 기준이에요.",
    "createdAt": "2026-12-18T03:12:28.186Z",
-   "imageUrl": "/issue-img/iran.png"
+   "sourceUrl": "https://news.kbs.co.kr/news/pc/view/view.do?ncd=8742612&ref=A"
   },
   {
-   "eventId": "p5-c1",
+   "eventId": "ev-b8vfwc-11xgmru",
    "category": "정치",
    "title": "임성근 위증 재판, 무죄 쪽으로 뒤집혀",
    "oneLine": "대법원이 임성근 전 사단장의 국회 위증 혐의를 무죄 취지로 판단했지만, 사건을 돌려받은 법원의 재판은 남아 있어요.",
@@ -281,7 +283,8 @@
    "watch": "사건을 돌려받은 서울고등법원이 대법원 판단에 따라 어떤 최종 판결을 내리는지 확인해야 해요. 제공된 기사에는 그 재판의 선고 날짜가 나와 있지 않아요. 이후 관련 보도에서도 국회 위증 재판의 결과인지, 순직 사고 자체의 책임에 관한 내용인지 구분해서 보면 돼요.",
    "createdAt": "2026-12-18T03:12:28.186Z",
    "imageUrl": "https://img.sbs.co.kr/newimg/news/20261218/202251373_1280.jpg",
-   "imageSourceUrl": "https://news.sbs.co.kr/news/endPage.do?news_id=N1008899440&plink=ORI&cooper=NAVER"
+   "imageSourceUrl": "https://news.sbs.co.kr/news/endPage.do?news_id=N1008899440&plink=ORI&cooper=NAVER",
+   "sourceUrl": "https://news.sbs.co.kr/news/endPage.do?news_id=N1008899440&plink=ORI&cooper=NAVER"
   }
  ]
 }
