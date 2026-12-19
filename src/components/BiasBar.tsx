@@ -1,39 +1,88 @@
-import type { BiasRatio } from '../types'
+import { LEAN_LABEL, type NewsEvent } from '../types'
+import { displayBias } from '../lib/bias'
 
-// 카드용 성향 막대.
-// counts(진영별 언론사 수)가 주어지면 "진보 3·중도 8·보수 5"처럼 구체적으로 보여준다.
-export default function BiasBar({
-  pct,
-  counts,
-  prominent,
-}: {
-  pct: BiasRatio
-  counts?: { prog: number; center: number; cons: number }
-  prominent?: boolean // 큰 카드(대표 사건)에서 막대를 더 두껍고 크게
-}) {
+const leans = ['prog', 'center', 'cons'] as const
+
+export default function BiasBar({ event, compact }: { event: NewsEvent; compact?: boolean }) {
+  const { counts, total } = displayBias(event)
+  if (!total) return null
   return (
-    <div className={`biasbar ${prominent ? 'biasbar--lg' : ''}`}>
-      <div className="biasbar__track">
-        <div className="biasbar__seg biasbar__seg--prog" style={{ width: `${pct.prog}%` }} />
-        <div className="biasbar__seg biasbar__seg--center" style={{ width: `${pct.center}%` }} />
-        <div className="biasbar__seg biasbar__seg--cons" style={{ width: `${pct.cons}%` }} />
+    <>
+      {!compact && (
+        <span className="legend">
+          <strong>분류 매체 {total}곳</strong>
+          {leans.map((k) => (
+            <span className={k} key={k}>
+              {LEAN_LABEL[k]} {counts[k]}
+            </span>
+          ))}
+        </span>
+      )}
+      <span
+        className="track"
+        role="img"
+        aria-label={leans.map((k) => LEAN_LABEL[k] + ' ' + counts[k] + '곳').join(', ')}
+      >
+        {leans.map((k) => counts[k] > 0 && <i key={k} className={k} style={{ flex: counts[k] }} />)}
+      </span>
+    </>
+  )
+}
+
+// 원의 한 칸이 분류된 언론사 한 곳에 해당한다. 같은 매체의 후속 보도는 타임라인에서만 센다.
+export function Distribution({ event, onAll }: { event: NewsEvent; onAll: () => void }) {
+  const { counts, total } = displayBias(event)
+  const slots = leans.flatMap((k) => Array.from({ length: counts[k] }, () => k))
+  const step = 360 / (total || 1)
+  const gap = total === 1 ? 0 : Math.min(5, step * 0.12)
+  return (
+    <div className="chart">
+      <div className="between">
+        <strong>언론사별 보도 분포</strong>
+        <button className="quiet" onClick={onAll}>
+          매체 보기 〉
+        </button>
       </div>
-      <div className="biasbar__legend">
-        {counts ? (
-          <>
-            <span className={`lean-prog ${counts.prog === 0 ? 'lean-zero' : ''}`}>진보 {counts.prog}</span>
-            <span className={`lean-center ${counts.center === 0 ? 'lean-zero' : ''}`}>중도 {counts.center}</span>
-            <span className={`lean-cons ${counts.cons === 0 ? 'lean-zero' : ''}`}>보수 {counts.cons}</span>
-            <span className="biasbar__unit">개 언론사</span>
-          </>
-        ) : (
-          <>
-            <span className="lean-prog">진보 {pct.prog}%</span>
-            <span className="lean-center">중도 {pct.center}%</span>
-            <span className="lean-cons">보수 {pct.cons}%</span>
-          </>
-        )}
-      </div>
+      {total ? (
+        <div className="visual">
+          <div className="ring">
+            <svg viewBox="0 0 128 128" aria-hidden="true">
+              {slots.map((k, i) => (
+                <circle
+                  key={i}
+                  cx="64"
+                  cy="64"
+                  r="54"
+                  className={k}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="14"
+                  pathLength="360"
+                  strokeDasharray={`${step - gap} ${360 - step + gap}`}
+                  transform={`rotate(${-90 + i * step + gap / 2} 64 64)`}
+                />
+              ))}
+            </svg>
+            <div>
+              <b>{total}</b>분류 언론사
+            </div>
+          </div>
+          <div className="nums">
+            {leans.map((k) => (
+              <div key={k}>
+                <b className={k}>
+                  <i className="dot" />
+                  {LEAN_LABEL[k]}
+                </b>
+                <strong>{counts[k]}곳</strong>
+                <span>{Math.round((1000 * counts[k]) / total) / 10}%</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <p className="note">분류할 수 있는 언론사가 없어요.</p>
+      )}
     </div>
   )
 }

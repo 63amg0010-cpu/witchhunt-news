@@ -1,62 +1,99 @@
-import type { NewsEvent } from '../types'
-import { LEAN_LABEL } from '../types'
-import { partisanTilt, coverageLabel } from '../lib/bias'
-import { IconCheck } from '../components/icons'
+import { LEAN_LABEL, type NewsEvent } from '../types'
+import { partisanTilt, feedBiasSummary } from '../lib/bias'
+import { IconGraph, IconInfo } from '../components/icons'
+import { Bar } from '../components/Header'
+import BiasBar from '../components/BiasBar'
 
 interface Props {
   events: NewsEvent[]
   filter: string
   onClear: () => void
   onOpenEvent: (id: string) => void
+  onInfo: () => void
+  kind?: string
+  onKind: (kind: string) => void
 }
 
-// 편향 경고 피드 — 한쪽 진영에 쏠리거나 반대편 시각이 빠진 사건 목록
-export default function BiasFeedScreen({ events, filter, onClear, onOpenEvent }: Props) {
-  const warned = events
-    .map((e) => ({ e, t: partisanTilt(e) }))
-    .filter((x) => x.t)
-
+export default function BiasFeedScreen({
+  events,
+  filter,
+  onClear,
+  onOpenEvent,
+  onInfo,
+  kind = 'all',
+  onKind,
+}: Props) {
+  const { total, tilted, blindspot } = feedBiasSummary(events)
+  const warned = events.flatMap((e) => {
+    const t = partisanTilt(e)
+    return t && (kind === 'all' || t.kind === kind) ? [{ e, t }] : []
+  })
   return (
-    <div className="screen">
-      <div className="page-head">
-        <div className="page-head__title">편향 경고</div>
-        <p className="page-head__sub">
-          정치·사회·국제 분야에서 확인한 진보·보수 매체 중 한쪽이 75% 이상이거나, 한쪽만 3곳 이상 확인된 사건이에요. 전체 언론의 보도 여부와 다를 수 있어요.
-        </p>
-      </div>
-
-      {filter && <button className="outlet-link" onClick={onClear}>
-        <span>{filter} · {warned.length}건</span><span className="menu-item__arrow">전체 보기 ›</span>
-      </button>}
-      {warned.length === 0 ? (
-        <div className="placeholder-empty" style={{ height: '50vh' }}>
-          <div className="placeholder-empty__icon"><IconCheck size={40} /></div>
-          <div className="placeholder-empty__text">지금은 한쪽으로 쏠린 사건이 없어요</div>
+    <>
+      <Bar title="편향경고">
+        <button className="ib" aria-label="분류 기준" onClick={onInfo}>
+          <IconInfo />
+        </button>
+      </Bar>
+      <div className="pad">
+        {filter && (
+          <button className="outlet-link" onClick={onClear}>
+            {filter}
+            <span>전체 보기 〉</span>
+          </button>
+        )}
+        <div className="warnsum">
+          <div className="between">
+            <strong>최근 보도 현황</strong>
+            <small>사건 {total}건 중</small>
+          </div>
+          <div className="cells">
+            <div>
+              <b>{tilted}</b>건<span>한쪽에 쏠린 보도</span>
+            </div>
+            <div>
+              <b>{blindspot}</b>건<span>한쪽 보도 미확인</span>
+            </div>
+          </div>
         </div>
-      ) : (
-        <ul>
-          {warned.map(({ e, t }) => {
-            const lean = t!.lean
-            const label =
-              t!.kind === 'blindspot'
-                ? `${LEAN_LABEL[lean]} 매체 보도 미확인`
-                : `${LEAN_LABEL[lean]} 진영에 쏠려 보도`
-            return (
-              <li key={e.id}>
-                <button className="bias-warn-card" onClick={() => onOpenEvent(e.id)}>
-                  <span className={`bias-warn-card__lean lean-${lean}`}>
-                    {label}
-                  </span>
-                  <div className="bias-warn-card__title">{e.title}</div>
-                  <div className="card-small__meta" style={{ marginTop: 8 }}>
-                    {e.category} · {coverageLabel(e)} · {e.timeAgo}
-                  </div>
-                </button>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-    </div>
+        <p className="note">
+          <IconInfo size={16} />
+          수집한 정치·사회·국제 기사 기준이에요. 언론사 분류는 참고용이며 기사 내용과 다를 수 있어요.
+        </p>
+        <div className="filters">
+          {[
+            ['all', '전체'],
+            ['tilt', '보도 쏠림'],
+            ['blindspot', '미확인'],
+          ].map(([k, name]) => (
+            <button
+              key={k}
+              className={k === kind ? 'on' : ''}
+              aria-pressed={k === kind}
+              onClick={() => onKind(k)}
+            >
+              {name}
+              {k === kind ? ' ' + warned.length : ''}
+            </button>
+          ))}
+        </div>
+        {!warned.length && <p className="empty">현재 이 조건에 해당하는 사건이 없어요.</p>}
+        {warned.map(({ e, t }) => (
+          <button key={e.id} className="card warning" onClick={() => onOpenEvent(e.id)}>
+            <span className="between">
+              <strong className={t.lean}>
+                <IconGraph size={15} />
+                {LEAN_LABEL[t.lean]} 매체 {t.kind === 'tilt' ? '보도 쏠림' : '보도 미확인'}
+              </strong>
+              <small>
+                {e.category} · {e.timeAgo}
+              </small>
+            </span>
+            <span className="warning-title">{e.title}</span>
+            <BiasBar event={e} />
+          </button>
+        ))}
+      </div>
+    </>
   )
 }

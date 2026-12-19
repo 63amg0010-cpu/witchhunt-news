@@ -5,7 +5,8 @@ import { filterNews, readSaved, savedStatus, writeSaved } from './lib/reading'
 import { fetchEvents } from './lib/news'
 import BottomNav from './components/BottomNav'
 import HomeScreen from './screens/HomeScreen'
-import DetailScreen from './screens/DetailScreen'
+import Header, { Bar } from './components/Header'
+import DetailScreen, { type Tool } from './screens/DetailScreen'
 import ArticleScreen from './screens/ArticleScreen'
 import BiasFeedScreen from './screens/BiasFeedScreen'
 import MyInfoScreen from './screens/MyInfoScreen'
@@ -21,16 +22,33 @@ interface Nav {
   openEventId: string | null
   openArticleId: string | null
   page?: 'outletBias' | 'saved' | null
+  tool?: Tool
+  pair?: string[]
+  full?: boolean
+  kind?: string
   openIssue?: string
   region?: string
   query?: string
   category?: string // 홈 카테고리(주요 사건/정치/…) — 기록에 저장해 뒤로가기 시 복원
   _scroll?: number // 이 화면을 떠날 때의 스크롤 위치(뒤로가기 복원용)
 }
-const HOME_NAV: Nav = { tab: 'home', openEventId: null, openArticleId: null, page: null, category: '주요 사건' }
+const HOME_NAV: Nav = {
+  tab: 'home',
+  openEventId: null,
+  openArticleId: null,
+  page: null,
+  category: '주요 사건',
+}
 
 export default function App() {
-  const [nav, setNav] = useState<Nav>(() => history.state?.tab ? history.state : HOME_NAV)
+  const [nav, setNav] = useState<Nav>(() => (history.state?.tab ? history.state : HOME_NAV))
+  const [desktop, setDesktop] = useState(() => matchMedia('(min-width: 900px)').matches)
+  useEffect(() => {
+    const media = matchMedia('(min-width: 900px)')
+    const resize = () => setDesktop(media.matches)
+    media.addEventListener('change', resize)
+    return () => media.removeEventListener('change', resize)
+  }, [])
   const [events, setEvents] = useState<NewsEvent[]>([])
   const [saved, setSaved] = useState(readSaved)
   const [message, setMessage] = useState('')
@@ -42,7 +60,12 @@ export default function App() {
     const theme = dark ? 'light' : 'dark'
     setDark(!dark)
     document.documentElement.dataset.theme = theme
-    try { localStorage.setItem('witchhunt.theme', theme) } catch { /* 현재 창에서만 유지 */ }
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#f2f4f7' : '#131519')
+    try {
+      localStorage.setItem('witchhunt.theme', theme)
+    } catch {
+      /* 현재 창에서만 유지 */
+    }
   }
 
   useEffect(() => {
@@ -68,7 +91,9 @@ export default function App() {
       }
     }
     void refresh()
-    const onVisible = () => { if (!document.hidden) void refresh() }
+    const onVisible = () => {
+      if (!document.hidden) void refresh()
+    }
     const timer = setInterval(onVisible, 5 * 60000)
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('online', onVisible)
@@ -127,7 +152,7 @@ export default function App() {
     history.replaceState(next, '')
   }
   const openOutletBias = () => goTo({ ...nav, page: 'outletBias' })
-  const openSaved = () => goTo({ ...nav, page: 'saved' })
+  const openSaved = () => goTo({ ...HOME_NAV, page: 'saved' })
   const rows = savedStatus(saved, events)
   const updateCount = rows.reduce((n, row) => n + row.updates.length, 0)
   const persist = (next: NewsEvent[]) => {
@@ -139,71 +164,202 @@ export default function App() {
     setSaved(next)
     return true
   }
-  const remove = (id: string) => persist(saved.filter(e => e.id !== id))
+  const remove = (id: string) => persist(saved.filter((e) => e.id !== id))
   const openEvent = (id: string) => {
-    const match = rows.find(row => row.event.id === id)
-    if (match?.updates.length) persist(saved.map(s => s === match.snapshot ? match.event : s))
-    goTo({ ...nav, openEventId: id, openArticleId: null })
+    const match = rows.find((row) => row.event.id === id)
+    if (match?.updates.length) persist(saved.map((s) => (s === match.snapshot ? match.event : s)))
+    const next = { ...nav, openEventId: id, openArticleId: null, tool: undefined, pair: undefined }
+    if (desktop && home && nav.openEventId && !nav.tool && !nav.openArticleId) replace(next)
+    else goTo(next)
   }
-  const openArticle = (id: string) => goTo({ ...nav, openArticleId: id })
-  const savedRow = rows.find(row => row.event.id === nav.openEventId)
-  const selectedEvent = savedRow?.event ?? events.find(e => e.id === nav.openEventId)
+  const home = nav.tab === 'home' && !nav.page
   const category = nav.category ?? '주요 사건'
   const region = nav.region ?? '전체'
   const list = filterNews(events, category, region, nav.query ?? '')
-  const filter = [category !== '주요 사건' && category, region !== '전체' && region, nav.query?.trim()].filter(Boolean).join(' · ')
+  const filter = [category !== '주요 사건' && category, region !== '전체' && region, nav.query?.trim()]
+    .filter(Boolean)
+    .join(' · ')
+  const openSearch = (query = '') =>
+    goTo({ ...HOME_NAV, query, ...(home && !nav.openEventId ? { category, region } : {}) })
+  const id = nav.openEventId ?? (desktop && home ? list[0]?.id : undefined)
+  const savedRow = rows.find((row) => row.event.id === id)
+  const selectedEvent = savedRow?.event ?? events.find((e) => e.id === id)
+  const openArticle = (article: string) => goTo({ ...nav, openEventId: id ?? null, openArticleId: article })
+  const toggleSave = (event: NewsEvent) => {
+    const row = rows.find((r) => r.event.id === event.id)
+    if (!row) persist([event, ...saved])
+    else if (remove(row.snapshot.id) && row.archived) goTo({ ...HOME_NAV, page: 'saved' })
+  }
+  const filterHome = (values: Partial<Nav>) =>
+    replace({ ...values, openEventId: null, openArticleId: null, pair: undefined, tool: undefined })
+  const showNav =
+    !nav.openEventId && !nav.page && !nav.openIssue && (!home || (nav.query == null && !nav.full))
+  const split = desktop && home && !!events.length && !loading
+  const homeScreen = home && !loading && !!events.length && (desktop || !nav.openEventId) && (
+    <HomeScreen
+      list={list}
+      updatedAt={updatedAt}
+      category={category}
+      region={region}
+      query={nav.query}
+      onRegion={(value) => filterHome({ region: value })}
+      onQuery={(query) => filterHome({ query })}
+      onCategoryChange={(value) => filterHome({ category: value, region: '전체' })}
+      onOpenEvent={openEvent}
+      onOpenBiasFeed={() =>
+        goTo({ ...nav, tab: 'bias', openEventId: null, openArticleId: null, full: false, tool: undefined })
+      }
+      onOpenOutletBias={() => goTo({ ...nav, page: 'outletBias', openEventId: null, openArticleId: null })}
+      desktop={desktop}
+      selectedId={id}
+      full={!!nav.full}
+      onList={() => goTo({ ...nav, full: true })}
+      onBack={goBack}
+      saved={rows.some((r) => r.event.id === list[0]?.id)}
+      onSave={() => toggleSave(list[0])}
+    />
+  )
 
   let content
   if (loading) {
-    content = <div className="screen"><div className="placeholder-empty">
-      <div className="spinner" role="status" aria-label="뉴스를 불러오는 중" />
-    </div></div>
+    content = (
+      <div className="empty">
+        <div className="spinner" role="status" aria-label="뉴스를 불러오는 중" />
+      </div>
+    )
   } else if (nav.openEventId && !selectedEvent) {
-    content = <div className="screen"><div className="detail-top"><button className="back-btn" onClick={goBack}>‹ 뒤로</button></div>
-      <p>이 사건은 현재 목록에 없어요.</p></div>
+    content = (
+      <>
+        <Bar back={goBack} title="사건 분석" />
+        <p className="empty">이 사건은 현재 목록에 없어요.</p>
+      </>
+    )
   } else if (selectedEvent && nav.openArticleId) {
-    content = <ArticleScreen key={nav.openArticleId} event={selectedEvent} articleId={nav.openArticleId}
-      onBack={goBack} onOpenArticle={openArticle} />
+    content = (
+      <ArticleScreen
+        key={nav.openArticleId}
+        event={selectedEvent}
+        articleId={nav.openArticleId}
+        saved={!!savedRow}
+        onSave={() => toggleSave(selectedEvent)}
+        onBack={goBack}
+        onOpenArticle={openArticle}
+      />
+    )
   } else if (selectedEvent) {
-    content = <DetailScreen key={selectedEvent.id} event={selectedEvent} onBack={goBack} onOpenArticle={openArticle}
-      saved={!!savedRow} archived={!!savedRow?.archived} onSave={() => {
-        if (!savedRow) persist([selectedEvent, ...saved])
-        else if (remove(savedRow.snapshot.id) && savedRow.archived) goBack()
-      }} />
+    content = (
+      <DetailScreen
+        key={selectedEvent.id}
+        event={selectedEvent}
+        onBack={nav.openEventId ? goBack : undefined}
+        onOpenArticle={openArticle}
+        saved={!!savedRow}
+        archived={!!savedRow?.archived}
+        onSave={() => toggleSave(selectedEvent)}
+        tool={nav.tool}
+        onTool={(tool) => goTo({ ...nav, openEventId: selectedEvent.id, tool })}
+        pair={nav.pair}
+        onPair={(pair) => replace({ pair })}
+      />
+    )
   } else if (nav.page === 'outletBias') {
-    content = <OutletBiasScreen onBack={goBack} />
+    content = <OutletBiasScreen onBack={goBack} onSearch={openSearch} />
   } else if (nav.page === 'saved') {
-    content = <SavedScreen rows={rows} onBack={goBack} onOpen={openEvent} onRemove={remove} />
-  } else if (nav.tab === 'home' && !events.length) {
-    content = <div className="screen"><div className="placeholder-empty">
-      <p>뉴스를 불러오지 못했어요.</p>
-      <button className="back-btn" onClick={() => location.reload()}>다시 시도</button>
-    </div></div>
-  } else if (nav.tab === 'home') {
-    content = <HomeScreen list={list} updatedAt={updatedAt} category={category} region={region} query={nav.query}
-      onRegion={value => replace({ region: value })} onQuery={query => replace({ query })}
-      updateCount={updateCount} onSaved={openSaved}
-      onCategoryChange={value => replace({category: value, region: '전체'})}
-      onOpenEvent={openEvent} onOpenBiasFeed={() => goTo({ ...nav, tab: 'bias' })}
-      onOpenOutletBias={openOutletBias} />
+    content = (
+      <SavedScreen
+        rows={rows}
+        onBack={goBack}
+        onOpen={openEvent}
+        onRemove={remove}
+        onSearch={() => openSearch()}
+      />
+    )
+  } else if (home && !events.length) {
+    content = (
+      <div className="empty">
+        <p>뉴스를 불러오지 못했어요.</p>
+        <button className="cta" onClick={() => location.reload()}>
+          다시 시도
+        </button>
+      </div>
+    )
+  } else if (home) {
+    content = split ? <p className="empty">다른 분야나 검색어를 선택해 보세요.</p> : homeScreen
   } else if (nav.tab === 'issue') {
-    content = <IssueScreen activeKey={nav.openIssue} events={events} onOpenIssue={key => goTo({ ...nav, openIssue: key })}
-      onBack={goBack} onOpenEvent={openEvent} />
+    content = (
+      <IssueScreen
+        activeKey={nav.openIssue}
+        events={events}
+        onOpenIssue={(key) => goTo({ ...nav, openIssue: key })}
+        onBack={goBack}
+        onOpenEvent={openEvent}
+        onSave={toggleSave}
+        isSaved={(id) => rows.some((r) => r.event.id === id)}
+      />
+    )
   } else if (nav.tab === 'bias') {
-    content = <BiasFeedScreen events={list} filter={filter} onClear={() => replace({ ...HOME_NAV, tab: 'bias', region: '전체', query: undefined })} onOpenEvent={openEvent} />
+    content = (
+      <BiasFeedScreen
+        events={list}
+        filter={filter}
+        onClear={() =>
+          replace({ ...HOME_NAV, tab: 'bias', region: '전체', query: undefined, kind: undefined })
+        }
+        kind={nav.kind}
+        onKind={(kind) => replace({ kind })}
+        onInfo={openOutletBias}
+        onOpenEvent={openEvent}
+      />
+    )
   } else {
-    content = <MyInfoScreen onOpenOutletBias={openOutletBias} dark={dark} onTheme={changeTheme} onSaved={openSaved} />
+    content = (
+      <MyInfoScreen
+        onOpenOutletBias={openOutletBias}
+        dark={dark}
+        onTheme={changeTheme}
+        onSaved={openSaved}
+        count={rows.length}
+        onIssues={() => changeTab('issue')}
+        onSearch={() => openSearch()}
+      />
+    )
   }
-  const showNav = !nav.openEventId && !nav.page && !nav.openIssue
   const stale = updatedAt && Date.now() - Date.parse(updatedAt) > 12 * 3600000
-
+  const tabs = <BottomNav active={nav.tab} onChange={changeTab} />
   return (
-    <div className={`app-shell ${showNav ? '' : 'app-shell--flush'}`}>
-      {message && <div className="sample-note" role="alert">{message}</div>}
-      {failed && !!events.length && <div className="sample-note" role="status">새 뉴스를 확인하지 못해 이전 자료를 표시해요.</div>}
-      {stale && nav.tab === 'home' && showNav && <div className="sample-note">마지막 뉴스 수집 후 12시간이 지났어요. 최신 상황과 다를 수 있습니다.</div>}
-      {content}
-      {showNav && <BottomNav active={nav.tab} onChange={changeTab} />}
-    </div>
+    <>
+      {(desktop || (showNav && home)) && (
+        <Header
+          onHome={() => changeTab('home')}
+          onSearch={() => openSearch()}
+          onSaved={openSaved}
+          updateCount={updateCount}
+        >
+          {desktop && tabs}
+        </Header>
+      )}
+      <div className={'app-shell' + (showNav ? ' with-nav' : '')}>
+        {message && (
+          <div className="sample-note" role="alert">
+            {message}
+          </div>
+        )}
+        {failed && !!events.length && (
+          <div className="sample-note" role="status">
+            새 뉴스를 확인하지 못해 이전 자료를 표시해요.
+          </div>
+        )}
+        {stale && home && (showNav || split) && (
+          <div className="sample-note">
+            마지막 뉴스 수집 후 12시간이 지났어요. 최신 상황과 다를 수 있습니다.
+          </div>
+        )}
+        <div className={split ? 'columns' : 'single'}>
+          {split && homeScreen}
+          <main>{content}</main>
+        </div>
+      </div>
+      {showNav && !desktop && tabs}
+    </>
   )
 }

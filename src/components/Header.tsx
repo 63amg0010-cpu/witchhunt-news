@@ -1,4 +1,5 @@
-import { IconSearch, IconBookmark } from './icons'
+import type { ReactNode } from 'react'
+import { IconSearch, IconBookmark, IconBack } from './icons'
 // 상단 헤더: WitchHunt 로고(아이콘 + 글자) + 오른쪽에 오늘 날짜·업데이트 시각
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 
@@ -22,30 +23,76 @@ function updatedLabel(iso?: string): string | null {
   return `${day}일 전 업데이트`
 }
 
+export function Brand() {
+  return (
+    <span className="brand">
+      <img src="/witch-icon.png" alt="" />
+      WitchHunt
+    </span>
+  )
+}
+
+export function SaveButton({ saved, onSave }: { saved: boolean; onSave: () => void }) {
+  return (
+    <button
+      className="ib mark"
+      aria-label={saved ? '저장 해제' : '관심 사건 저장'}
+      aria-pressed={saved}
+      onClick={onSave}
+    >
+      <IconBookmark size={22} />
+    </button>
+  )
+}
+
+export function Bar({ title, back, children }: { title: string; back?: () => void; children?: ReactNode }) {
+  return (
+    <div className="bar">
+      {back && (
+        <button className="ib" aria-label="뒤로" onClick={back}>
+          <IconBack size={24} />
+        </button>
+      )}
+      <h2>{title}</h2>
+      <div className="tools">{children}</div>
+    </div>
+  )
+}
+
+export function Updated({ time }: { time?: string }) {
+  return (
+    <div className="updated">
+      {todayLabel()} {updatedLabel(time)}
+    </div>
+  )
+}
+
 interface Props {
-  updatedAt?: string
   onSearch: () => void
   onSaved: () => void
+  onHome: () => void
   updateCount: number
-  searching: boolean
+  children?: ReactNode
 }
-export default function Header({ updatedAt, onSearch, onSaved, updateCount, searching }: Props) {
-  const updated = updatedLabel(updatedAt)
+export default function Header({ onSearch, onSaved, onHome, updateCount, children }: Props) {
   return (
-    <header className="header">
-      <div className="header__brand">
-        <img src="/witch-icon.png" alt="" className="header__icon" />
-        <img src="/witchhunt-word.png" alt="WitchHunt" className="header__word" />
-      </div>
-      <div className="header__tools">
-        <button aria-label="뉴스 검색" aria-expanded={searching} onClick={onSearch}><IconSearch /></button>
-        <button aria-label={updateCount ? `관심 사건, 새 보도 ${updateCount}건` : '관심 사건'} onClick={onSaved}>
-          <IconBookmark />{updateCount > 0 && <sup>{updateCount}</sup>}
+    <header className="mast">
+      <button onClick={onHome}>
+        <Brand />
+      </button>
+      {children}
+      <div className="tools">
+        <button className="ib" aria-label="뉴스 검색" onClick={onSearch}>
+          <IconSearch size={23} />
         </button>
-      </div>
-      <div className="header__meta">
-        <span className="header__date">{todayLabel()}</span>
-        {updated && <span className="header__updated">{updated}</span>}
+        <button
+          className="ib"
+          aria-label={updateCount ? `관심 사건, 새 보도 ${updateCount}건` : '관심 사건'}
+          onClick={onSaved}
+        >
+          <IconBookmark size={23} />
+          {updateCount > 0 && <sup>{updateCount}</sup>}
+        </button>
       </div>
     </header>
   )

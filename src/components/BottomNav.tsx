@@ -1,6 +1,6 @@
 import type { Tab } from '../App'
 import type { ComponentType } from 'react'
-import { IconAlert, IconHome, IconInfo, IconSearch } from './icons'
+import { IconGraph, IconHome, IconInfo, IconBook } from './icons'
 
 interface Props {
   active: Tab
@@ -11,8 +11,8 @@ type NavIcon = ComponentType<{ readonly size?: number; readonly className?: stri
 
 const ITEMS = [
   { key: 'home', label: '홈', icon: IconHome },
-  { key: 'issue', label: '이슈 해설', icon: IconSearch },
-  { key: 'bias', label: '편향경고', icon: IconAlert },
+  { key: 'issue', label: '이슈 해설', icon: IconBook },
+  { key: 'bias', label: '편향경고', icon: IconGraph },
   { key: 'me', label: '정보', icon: IconInfo },
 ] as const satisfies readonly { readonly key: Tab; readonly label: string; readonly icon: NavIcon }[]
 
@@ -25,10 +25,13 @@ export default function BottomNav({ active, onChange }: Props) {
         return (
           <button
             key={item.key}
+            aria-current={active === item.key ? 'page' : undefined}
             className={`nav-item ${active === item.key ? 'nav-item--active' : ''}`}
             onClick={() => onChange(item.key)}
           >
-            <span className="nav-item__icon"><Icon size={22} /></span>
+            <span className="nav-item__icon">
+              <Icon size={22} />
+            </span>
             <span>{item.label}</span>
           </button>
         )

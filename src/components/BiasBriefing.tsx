@@ -1,8 +1,14 @@
 import type { NewsEvent } from '../types'
 import { feedBiasSummary } from '../lib/bias'
 
-// 홈 맨 위 "최근 편향 브리핑" — 이 앱의 정체성(진영별 보도 비교)을 한눈에 보여주는 헤더
-export default function BiasBriefing({ events, onOpenBiasFeed }: { events: NewsEvent[]; onOpenBiasFeed: () => void }) {
+// 홈 목록의 "최근 편향 브리핑" — 이 앱의 정체성(진영별 보도 비교)을 한눈에 보여주는 헤더
+export default function BiasBriefing({
+  events,
+  onOpenBiasFeed,
+}: {
+  events: NewsEvent[]
+  onOpenBiasFeed: () => void
+}) {
   const s = feedBiasSummary(events)
 
   return (
@@ -40,9 +46,9 @@ export default function BiasBriefing({ events, onOpenBiasFeed }: { events: NewsE
         <div className="briefing__seg briefing__seg--cons" style={{ width: `${s.pct.cons}%` }} />
       </div>
       <div className="briefing__pcts">
-        <span className="lean-prog" style={{ width: `${s.pct.prog}%` }}>{s.pct.prog}%</span>
-        <span className="lean-center" style={{ width: `${s.pct.center}%` }}>{s.pct.center}%</span>
-        <span className="lean-cons" style={{ width: `${s.pct.cons}%` }}>{s.pct.cons}%</span>
+        <span className="lean-prog">진보 {s.pct.prog}%</span>
+        <span className="lean-center">중도 {s.pct.center}%</span>
+        <span className="lean-cons">보수 {s.pct.cons}%</span>
       </div>
       <div className="briefing__legend">
         <span>진보 · 중도 · 보수 분류 표본 기준</span>

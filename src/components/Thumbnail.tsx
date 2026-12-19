@@ -44,11 +44,20 @@ export default function Thumbnail({ src, ogUrl, className }: Props) {
   const show = !!image && !failed
 
   return (
-    <div className={`thumb ${className ?? ''}`}>
+    <span className={`thumb ${className ?? ''}`}>
       {show && (
-        <img className="thumb__img" src={image} alt="" loading="lazy" onError={() => setFailed(true)} />
+        <img
+          className="thumb__img"
+          src={image.replace(/^http:/i, 'https:')}
+          referrerPolicy="no-referrer"
+          alt=""
+          loading="lazy"
+          onError={() => setFailed(true)}
+        />
       )}
-      <span className="thumb__icon"><IconNews size={28} /></span>
-    </div>
+      <span className="thumb__icon">
+        <IconNews size={28} />
+      </span>
+    </span>
   )
 }

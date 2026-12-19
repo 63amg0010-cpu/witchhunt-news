@@ -1,49 +1,71 @@
+import { Bar, Brand } from '../components/Header'
+import { IconBook, IconGraph, IconMoon, IconBookmark, IconSearch, IconInfo } from '../components/icons'
+
 interface Props {
   dark: boolean
   onTheme: () => void
   onSaved: () => void
   onOpenOutletBias: () => void
+  onSearch: () => void
+  onIssues: () => void
+  count: number
 }
 
-export default function MyInfoScreen({ onOpenOutletBias, dark, onTheme, onSaved }: Props) {
+export default function MyInfoScreen({
+  onOpenOutletBias,
+  dark,
+  onTheme,
+  onSaved,
+  count,
+  onSearch,
+  onIssues,
+}: Props) {
   return (
-    <div className="screen">
-      <div className="page-head">
-        <div className="page-head__title">정보</div>
-      </div>
-
-      <ul className="menu-list">
-        <li><button className="menu-item" onClick={onSaved}>관심 사건<span className="menu-item__arrow">›</span></button></li>
-        <li><button role="switch" aria-checked={dark} className="menu-item" onClick={onTheme}>
-          다크 모드<span className="menu-item__arrow">{dark ? '켜짐' : '꺼짐'}</span>
-        </button></li>
-      </ul>
-      <section className="profile-card" aria-labelledby="service-introduction-title">
-        <div>
-          <div id="service-introduction-title" className="profile-card__name">WitchHunt는 이런 서비스예요</div>
-          <div className="profile-card__login">
-            같은 사건을 진보·중도·보수 언론이 각각 어떻게 다루는지 비교해 보여줘요. 한쪽 시각만 접하면 놓치는 부분을 줄이는 게 목표예요. 언론사 성향 분류는 절대적 판정이 아니라 참고용이며, 계속 보완하고 있어요.
-          </div>
-        </div>
-      </section>
-
-      <section aria-labelledby="usage-guide-title">
-        <div id="usage-guide-title" className="page-head__sub">이용 안내</div>
-        <ul className="menu-list">
-          <li className="menu-item">홈 — 사건별로 진영 보도 분포를 비교</li>
-          <li className="menu-item">이슈 해설 — 어려운 이슈를 쉬운 말로 풀이</li>
-          <li className="menu-item">편향경고 — 보도가 한쪽에 쏠린 사건 모음</li>
-        </ul>
-      </section>
-
-      <ul className="menu-list">
-        <li>
-          <button className="menu-item" onClick={onOpenOutletBias}>
-            언론사 성향 분류
-            <span className="menu-item__arrow">›</span>
+    <>
+      <Bar title="정보" />
+      <div className="pad settings">
+        <section className="card about">
+          <Brand />
+          <h3>같은 사건, 다른 시선</h3>
+          <p>
+            한 사건을 여러 언론사가 어떻게 다뤘는지 비교해 보세요. 각 매체가 무엇에 주목했는지 한눈에 살펴볼
+            수 있어요.
+          </p>
+        </section>
+        <h3 className="rowtitle">내 설정</h3>
+        <div className="card preferences">
+          <button className="setting" onClick={onSaved}>
+            <IconBookmark />
+            관심 사건<span>{count}건 〉</span>
           </button>
-        </li>
-      </ul>
-    </div>
+          <button className="setting" onClick={onTheme} role="switch" aria-checked={dark}>
+            <IconMoon />
+            다크 모드
+            <span>
+              <i className={'toggle' + (dark ? ' enabled' : '')} />
+            </span>
+          </button>
+        </div>
+        <h3 className="rowtitle">이용 안내</h3>
+        <div className="card preferences">
+          <button className="setting" onClick={onOpenOutletBias}>
+            <IconGraph />
+            언론사 성향과 경고 기준<span>〉</span>
+          </button>
+          <button className="setting" onClick={onIssues}>
+            <IconBook />
+            이슈 해설<span>〉</span>
+          </button>
+          <button className="setting" onClick={onSearch}>
+            <IconSearch />
+            뉴스 검색<span>〉</span>
+          </button>
+        </div>
+        <p className="note">
+          <IconInfo size={16} />
+          관심 사건과 화면 설정은 현재 사용하는 브라우저에 저장돼요.
+        </p>
+      </div>
+    </>
   )
 }
