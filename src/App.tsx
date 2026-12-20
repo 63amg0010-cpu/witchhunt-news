@@ -7,7 +7,7 @@ import BottomNav from './components/BottomNav'
 import HomeScreen from './screens/HomeScreen'
 import Header, { Bar } from './components/Header'
 import DetailScreen, { type Tool } from './screens/DetailScreen'
-import ArticleScreen from './screens/ArticleScreen'
+import { EventReader, ArticleReader } from './screens/ArticleScreen'
 import BiasFeedScreen from './screens/BiasFeedScreen'
 import MyInfoScreen from './screens/MyInfoScreen'
 import OutletBiasScreen from './screens/OutletBiasScreen'
@@ -24,6 +24,8 @@ interface Nav {
   page?: 'outletBias' | 'saved' | null
   tool?: Tool
   pair?: string[]
+  expanded?: 'compare' | 'timeline'
+  _listScroll?: number
   full?: boolean
   kind?: string
   openIssue?: string
@@ -124,6 +126,8 @@ export default function App() {
   // 화면이 바뀌면 스크롤 적용: 새 화면은 맨 위, 뒤로 돌아온 화면은 보던 위치로
   useLayoutEffect(() => {
     if (loading) return
+    const sidebar = document.querySelector<HTMLElement>('.columns .home')
+    if (sidebar && nav._listScroll != null) sidebar.scrollTop = nav._listScroll
     const y = pendingScroll.current
     pendingScroll.current = 0
     window.scrollTo(0, y) // 즉시 적용 (앞으로가기=0은 항상 정확)
@@ -137,7 +141,8 @@ export default function App() {
   // 새 화면으로 이동 = 상태 변경 + 기록에 쌓기 (그래야 뒤로가기로 되돌아올 수 있음)
   const goTo = (next: Nav) => {
     // 지금 보던 스크롤 위치를 현재 기록에 저장 (뒤로 돌아오면 복원됨)
-    history.replaceState({ ...nav, _scroll: window.scrollY }, '')
+    const sidebar = document.querySelector<HTMLElement>('.columns .home')
+    history.replaceState({ ...nav, _scroll: window.scrollY, _listScroll: sidebar?.scrollTop }, '')
     pendingScroll.current = 0 // 새 화면은 맨 위에서 시작
     setNav(next)
     history.pushState(next, '')
@@ -147,7 +152,7 @@ export default function App() {
 
   const changeTab = (tab: Tab) => goTo({ ...HOME_NAV, tab })
   const replace = (changes: Partial<Nav>) => {
-    const next = { ...nav, ...changes }
+    const next = { ...nav, _listScroll: undefined, ...changes }
     setNav(next)
     history.replaceState(next, '')
   }
@@ -168,9 +173,19 @@ export default function App() {
   const openEvent = (id: string) => {
     const match = rows.find((row) => row.event.id === id)
     if (match?.updates.length) persist(saved.map((s) => (s === match.snapshot ? match.event : s)))
-    const next = { ...nav, openEventId: id, openArticleId: null, tool: undefined, pair: undefined }
-    if (desktop && home && nav.openEventId && !nav.tool && !nav.openArticleId) replace(next)
-    else goTo(next)
+    goTo({
+      ...nav,
+      openEventId: id,
+      openArticleId: null,
+      tool: undefined,
+      pair: undefined,
+      expanded: undefined,
+    })
+  }
+  // 펼치기와 매체 변경은 같은 화면에서 처리하고, 뒤로 갈 때도 선택 상태를 복원한다.
+  const updateReader = (changes: Partial<Nav>) => {
+    pendingScroll.current = window.scrollY
+    replace(changes)
   }
   const home = nav.tab === 'home' && !nav.page
   const category = nav.category ?? '주요 사건'
@@ -194,7 +209,7 @@ export default function App() {
     replace({ ...values, openEventId: null, openArticleId: null, pair: undefined, tool: undefined })
   const showNav =
     !nav.openEventId && !nav.page && !nav.openIssue && (!home || (nav.query == null && !nav.full))
-  const split = desktop && home && !!events.length && !loading
+  const split = desktop && home && !!events.length && !loading && !nav.openEventId
   const homeScreen = home && !loading && !!events.length && (desktop || !nav.openEventId) && (
     <HomeScreen
       list={list}
@@ -236,7 +251,7 @@ export default function App() {
     )
   } else if (selectedEvent && nav.openArticleId) {
     content = (
-      <ArticleScreen
+      <ArticleReader
         key={nav.openArticleId}
         event={selectedEvent}
         articleId={nav.openArticleId}
@@ -244,6 +259,22 @@ export default function App() {
         onSave={() => toggleSave(selectedEvent)}
         onBack={goBack}
         onOpenArticle={openArticle}
+      />
+    )
+  } else if (selectedEvent && nav.openEventId && !nav.tool) {
+    content = (
+      <EventReader
+        key={selectedEvent.id}
+        event={selectedEvent}
+        onBack={goBack}
+        onOpenArticle={openArticle}
+        saved={!!savedRow}
+        archived={!!savedRow?.archived}
+        onSave={() => toggleSave(selectedEvent)}
+        expanded={nav.expanded}
+        onExpand={(expanded) => updateReader({ expanded })}
+        pair={nav.pair}
+        onPair={(pair) => updateReader({ pair })}
       />
     )
   } else if (selectedEvent) {

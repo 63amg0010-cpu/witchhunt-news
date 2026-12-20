@@ -14,7 +14,7 @@ export default function SummaryBox({ fallback, excerpt = false }: { fallback?: s
     return null
   return (
     <div className="article-summary">
-      <h3>{excerpt ? '기사 요약' : '무슨 일이 있었나'}</h3>
+      <h3>{excerpt ? '기사 발췌' : '간단 요약'}</h3>
       <div className="article-summary__body">
         {splitSentences(text).map((s, i) => (
           <p key={i} className="article-summary__line">
