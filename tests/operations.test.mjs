@@ -200,3 +200,79 @@ exit 0
     }
   },
 )
+test('과거 응답은 회차와 입력이 일치할 때만 재검사하고 원문과 계정 정보는 출력하지 않는다', (t) => {
+  const dir = tmp(t)
+  cpSync('scripts', join(dir, 'scripts'), { recursive: true })
+  const root = join(dir, '.pipeline', 'audit-1533')
+  for (const name of ['work', 'responses']) mkdirSync(join(root, name), { recursive: true })
+  const summary = { id: 'private123', text: '원래 본문', category: '사회' }
+  const issue = { eventId: 'private456', mainText: '비공개 자료', category: '사회' }
+  const timestamp = '2026-12-20T06:22:45Z'
+  saveJson(join(root, 'status.json'), {
+    startedAt: '2026-12-20T06:21:00Z',
+    finishedAt: '2026-12-20T06:33:00Z',
+    requested: 1,
+    summaries: 0,
+    issueRequests: 1,
+    issues: 0,
+    aiCalls: 2,
+  })
+  for (const [name, value] of Object.entries({
+    _articles: [summary],
+    _summaries: {},
+    _issue_in: [issue],
+    _issue_out: [],
+  }))
+    saveJson(join(root, 'work', name + '.json'), value)
+  const sample = (name, rows, reply, when = timestamp, review = false) => {
+    const events = [
+      { type: 'session_meta', payload: { cwd: 'C:\\Temp\\witchhunt-ai-abcdef' } },
+      {
+        type: 'event_msg',
+        payload: {
+          type: 'user_message',
+          message:
+            (review ? '독립적인 한국어 뉴스 데스크 검수' : '뉴스 편집 작업. 도구 사용') +
+            '\n' +
+            JSON.stringify(rows),
+        },
+      },
+      {
+        type: 'response_item',
+        payload: {
+          type: 'message',
+          role: 'assistant',
+          phase: 'final_answer',
+          content: [{ text: JSON.stringify(reply) }],
+        },
+      },
+    ]
+    writeFileSync(
+      join(root, 'responses', name + '.jsonl'),
+      events.map((e) => JSON.stringify({ ...e, timestamp: when })).join('\n'),
+    )
+  }
+  sample('draft', [summary], {})
+  sample(
+    'verdict',
+    [{ source: issue, drafts: [{ key: 'k0', copy: {} }] }],
+    { k0: { facts: false } },
+    timestamp,
+    true,
+  )
+  sample('unrelated', [{ ...summary, text: '다른 본문' }], {})
+  sample('old', [summary], {}, '2026-12-20T05:33:00Z')
+  const result = spawnSync(process.execPath, ['scripts/audit-rejections.mjs', 'audit-1533'], {
+    cwd: dir,
+    encoding: 'utf8',
+  })
+  assert.equal(result.status, 0, result.stderr)
+  assert.doesNotMatch(result.stdout, /private|원래 본문|비공개 자료|다른 본문/)
+  const audit = JSON.parse(result.stdout)
+  assert.deepEqual(
+    audit.results.map((x) => x.matched),
+    [1, 1],
+  )
+  assert.match(audit.results[0].observed[0], /누락/)
+  assert.match(audit.results[1].observed[0], /사실관계/)
+})

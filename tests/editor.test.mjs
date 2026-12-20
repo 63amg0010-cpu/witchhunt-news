@@ -250,3 +250,101 @@ test('한국 자정에 누적량 초기화, 원문·로그·노트북 버전은 
   s.finishedAt = '2026-12-20T15:00:00Z'
   assert.equal(daily(s, dir).runs, 1)
 })
+
+test('해설 두 건이 모두 탈락해도 각각 재시도하고 최종 보류만 원인별로 남긴다', async (t) => {
+  const dir = temp(t),
+    report = { problems: [] },
+    prompts = []
+  const rows = ['기밀하나', '기밀둘'].map((eventId) => ({ eventId, category: '사회', mainText: text }))
+  const { prompt } = await import('../scripts/lib-ai.mjs')
+  const askAI = createEditor({
+    dir,
+    report,
+    writePrompt: prompt,
+    call: async (input) => {
+      const [source] = JSON.parse(input.split('\n').at(-1))
+      if (source.drafts) return { raw: JSON.stringify({ k0: pass }) }
+      prompts.push(input)
+      const draft = { ...issue, eventId: source.eventId }
+      if (prompts.length !== 4) draft.meaning = '짧아요.'
+      return { raw: JSON.stringify([draft]) }
+    },
+  })
+  const result = await generate(rows, true, { askAI, report, dir })
+  assert.equal(result.attempts, 4)
+  assert.equal(result.count, 1)
+  assert.match(prompts[3], /의미 설명 분량 오류/)
+  assert.deepEqual(report.diagnostics.issues, [{ position: 1, reasons: ['meaning', 'meaning'] }])
+  const safe = statusSnapshot(report)
+  assert.deepEqual(safe.rejections, { issues: { meaning: 1 } })
+  assert.doesNotMatch(JSON.stringify(safe), /기밀|position|짧아요/)
+})
+
+test('같은 요약의 반복 탈락과 검수 응답 누락을 구분하고 재시도 성공은 집계에서 제외한다', async (t) => {
+  const dir = temp(t)
+  const report = { problems: [], limitMinutes: 35 }
+  const rows = ['one', 'two', 'three', 'four', 'five'].map((id) => ({ ...row, id }))
+  const { prompt } = await import('../scripts/lib-ai.mjs')
+  let attempts = 0
+  const askAI = createEditor({
+    dir,
+    report,
+    writePrompt: prompt,
+    call: async (input) => {
+      const group = JSON.parse(input.split('\n').at(-1))
+      if (group[0].drafts)
+        return {
+          raw: JSON.stringify(
+            Object.fromEntries(
+              group.map((r) => [r.drafts[0].key, { ...pass, people: r.source.id !== 'two' }]),
+            ),
+          ),
+        }
+      attempts++
+      return {
+        raw: JSON.stringify(
+          Object.fromEntries(
+            group
+              .filter((r) => r.id !== 'one')
+              .map((r) => [
+                r.id,
+                r.id === 'three'
+                  ? { ...v, summary: v.summary.replace('8월', '9월') }
+                  : r.id === 'four' && attempts === 1
+                    ? { ...v, importance: 9 }
+                    : v,
+              ]),
+          ),
+        ),
+      }
+    },
+  })
+  const result = await generate(rows, false, { askAI, report, dir })
+  assert.equal(result.count, 2)
+  assert.deepEqual(statusSnapshot(report).rejections, { summaries: { missing: 1, people: 1, units: 1 } })
+  const next = { problems: [] }
+  await generate([row], false, { askAI: editorFor(dir, next, [], { brokenReview: true }), report: next, dir })
+  assert.deepEqual(statusSnapshot(next).rejections, { summaries: { verdict: 1 } })
+})
+
+test('이전 회차와 같은 조건에서 해설 처리 횟수와 요약 재시도 건수를 역산한다', () => {
+  // 앞 회차 코드에서 해설은 세 번 연속 빈 응답이면 중지한다. 요약은 최대 4건씩, 재시도는 2건씩이었다.
+  const summaryCalls = 13,
+    candidates = 16 + 29,
+    comparison = 4
+  const possible = []
+  for (let first = 0; first <= 7; first++) {
+    const retry = summaryCalls - first
+    for (let main = 0; main <= Math.min(first * 4, 26); main++) {
+      for (let second = 0; second <= retry * 2; second++) {
+        for (let issues = 0; issues <= 3; issues++) {
+          if (main + second + comparison + issues === candidates) possible.push([main, second, issues])
+        }
+      }
+    }
+  }
+  assert.deepEqual(possible, [
+    [24, 14, 3],
+    [26, 12, 3],
+  ])
+})

@@ -18,7 +18,16 @@ try {
   if (
     git(['branch', '--show-current']) !== 'master' ||
     git(['diff', '--cached', '--name-only']) ||
-    git(['diff', '--name-only', '--', 'scripts', 'shared', 'AGENTS.md'])
+    git([
+      'diff',
+      '--name-only',
+      '--',
+      'scripts',
+      'shared',
+      'AGENTS.md',
+      'public/feed.json',
+      'public/issues.json',
+    ])
   )
     throw Error('git_dirty')
   git(['pull', '--ff-only', 'origin', 'master'])
@@ -36,6 +45,7 @@ try {
   const worker = await run(process.execPath, ['scripts/pipeline.mjs'], {
     env: {
       ...process.env,
+      WITCHHUNT_BASE: git(['rev-parse', 'HEAD']),
       WITCHHUNT_WORK: work,
       WITCHHUNT_STARTED: report.startedAt,
       WITCHHUNT_STOP: String(timer.stop),

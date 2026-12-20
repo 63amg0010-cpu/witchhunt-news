@@ -35,7 +35,7 @@ function plain(v) {
   return rest
 }
 // 먼저 단순 규칙으로 거른 다음 별도의 AI 검수에 넘긴다.
-export function screen(row, v) {
+export function screen(row, v, fail = () => null) {
   if (!v) return null
   if (row.eventId) {
     const sections = [
@@ -52,35 +52,27 @@ export function screen(row, v) {
       ...v.terms.map((t) => t.word + ' ' + t.desc),
       ...v.intents.map((i) => i.label),
     ].join(' ')
-    if (
-      editorialNoise.test(text) ||
-      /오늘|내일|어제|이번 주|다음 주/.test(text) ||
-      !groundedNumbers(text, row.mainText + ' ' + row.otherText)
-    )
-      return null
-    if (
-      !complete(v.oneLine, 1, 1) ||
-      !complete(v.whatHappened, 3, 5) ||
-      !complete(v.meaning, 4, 6) ||
-      !complete(v.impact, 3, 5) ||
-      !complete(v.watch, 2, 4)
-    )
-      return null
-    if (
-      sections.some((s) => !/(?:요|니다|죠)[.!?]$/.test(s)) ||
-      repeats(sections) ||
-      new Set(v.intents.map((i) => i.label)).size !== v.intents.length
-    )
-      return null
+    if (editorialNoise.test(text)) return fail('noise')
+    if (/오늘|내일|어제|이번 주|다음 주/.test(text)) return fail('relative')
+    if (!groundedNumbers(text, row.mainText + ' ' + row.otherText)) return fail('units')
+    for (const [key, min, max] of [
+      ['oneLine', 1, 1],
+      ['whatHappened', 3, 5],
+      ['meaning', 4, 6],
+      ['impact', 3, 5],
+      ['watch', 2, 4],
+    ]) {
+      if (!complete(v[key], min, max)) return fail(key)
+    }
+    if (sections.some((s) => !/(?:요|니다|죠)[.!?]$/.test(s))) return fail('style')
+    if (repeats(sections) || new Set(v.intents.map((i) => i.label)).size !== v.intents.length)
+      return fail('repeat')
     return v
   }
-  if (
-    !complete(v.summary, v.importance >= 8 ? 3 : 2, v.importance >= 8 ? 4 : 3) ||
-    !complete(v.background, 2, 3) ||
-    repeats([v.summary, v.background]) ||
-    !groundedNumbers(v.summary + ' ' + v.background, row.text)
-  )
-    return null
+  if (!complete(v.summary, v.importance >= 8 ? 3 : 2, v.importance >= 8 ? 4 : 3)) return fail('summary')
+  if (!complete(v.background, 2, 3)) return fail('background')
+  if (repeats([v.summary, v.background])) return fail('repeat')
+  if (!groundedNumbers(v.summary + ' ' + v.background, row.text)) return fail('units')
   if (v.viewLeft) {
     const { left, right } = row.views
     if (
@@ -103,16 +95,13 @@ export function screen(row, v) {
   return v
 }
 
-export function reviewed(row, v, verdict) {
-  if (!verdict || !['facts', 'people', 'numbers', 'context', 'readable'].every((k) => verdict[k] === true))
-    return null
-  if (
-    !anchored(verdict.quote, row.text || row.mainText) ||
-    !Number.isInteger(verdict.score) ||
-    verdict.score < 4 ||
-    verdict.score > 5
-  )
-    return null
+export function reviewed(row, v, verdict, fail = () => null) {
+  for (const field of ['facts', 'people', 'numbers', 'context', 'readable']) {
+    if (typeof verdict?.[field] !== 'boolean') return fail('verdict')
+    if (!verdict[field]) return fail(field)
+  }
+  if (!anchored(verdict.quote, row.text || row.mainText)) return fail('quote')
+  if (!Number.isInteger(verdict.score) || verdict.score < 4 || verdict.score > 5) return fail('score')
   if (
     v.viewLeft &&
     !(

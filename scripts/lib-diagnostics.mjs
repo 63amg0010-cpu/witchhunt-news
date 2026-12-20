@@ -1,0 +1,67 @@
+// 원문·응답·ID는 전송하지 않는다. 정해진 원인별 최종 미완료 건수만 공개한다.
+export const labels = Object.freeze({
+  missing: '응답에서 항목 누락 또는 ID 불일치',
+  format: '응답 형식 오류',
+  fields: '필수 항목 또는 내용 형식 오류',
+  intents: '해석 항목 누락 또는 형식 오류',
+  terms: '용어 풀이 형식 오류',
+  summary: '요약 내용·문장 수 또는 종결 오류',
+  background: '배경 내용·문장 수 또는 종결 오류',
+  oneLine: '한 줄 요약 분량 오류',
+  whatHappened: '사건 설명 분량 오류',
+  meaning: '의미 설명 분량 오류',
+  impact: '영향 설명 분량 오류',
+  watch: '관전 지점 분량 오류',
+  noise: '작업 문구 또는 광고',
+  relative: '상대 날짜',
+  units: '원문과 수치·단위 불일치',
+  style: '해설 문체 또는 종결 오류',
+  repeat: '중복 문장 또는 해석',
+  facts: '사실관계 검수 미통과',
+  people: '인물·기관 검수 미통과',
+  numbers: '수치 검수 미통과',
+  context: '근거·맥락 검수 미통과',
+  readable: '가독성 검수 미통과',
+  score: '검수 점수 미달 또는 오류',
+  quote: '원문 인용 근거 불일치',
+  verdict: '검수 응답 누락 또는 형식 오류',
+  ai_model: '모델 지원 문제',
+  ai_login: '로그인 실패',
+  ai_quota: '사용량 제한',
+  ai_missing: '실행 파일 없음',
+  ai_timeout: '시간 초과',
+  ai_output: '응답 저장 실패',
+  ai_response: '응답 없음',
+  skipped: '처리 전 중단',
+  unknown: '기록 부족',
+})
+export const code = (value) => (Object.hasOwn(labels, value) ? value : 'unknown')
+export function failureCounts(rows) {
+  const counts = {}
+  for (const row of rows) {
+    const key = code(row.reasons.at(-1) || 'skipped')
+    counts[key] = (counts[key] || 0) + 1
+  }
+  return counts
+}
+export function publicFailures(diagnostics) {
+  const result = {}
+  for (const type of ['summaries', 'issues']) {
+    const rows = diagnostics?.[type]
+    if (Array.isArray(rows) && rows.length) result[type] = failureCounts(rows)
+  }
+  return result
+}
+
+export function rejectionMessages(record) {
+  const messages = []
+  for (const key of ['summaries', 'issues']) {
+    for (const [reason, count] of Object.entries(record?.rejections?.[key] || {})) {
+      if (Number.isSafeInteger(count) && count > 0)
+        messages.push(
+          [key === 'issues' ? '해설 보류' : '요약 보류', labels[code(reason)], count + '건'].join(' '),
+        )
+    }
+  }
+  return messages
+}

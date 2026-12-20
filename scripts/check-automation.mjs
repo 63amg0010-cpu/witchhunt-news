@@ -1,3 +1,4 @@
+import { rejectionMessages } from './lib-diagnostics.mjs'
 // 운영 노트북에 접속하거나 예약 작업을 실행하지 않고 상태만 조회한다.
 import { fetchRetry } from './lib-fetch.mjs'
 import { isPublishable } from './lib-quality.mjs'
@@ -28,6 +29,7 @@ try {
     '해설 완료',
     status.issues ?? '-',
   )
+  for (const message of rejectionMessages(status)) console.log(message)
   if (status.elapsedSeconds != null)
     console.log(
       '소요 시간',

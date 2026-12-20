@@ -38,25 +38,26 @@ export function isPublishable(ev) {
     categories.has(ev.category)
   )
 }
-export function validateResult(row, value) {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+export function validateResult(row, value, fail = () => null) {
+  if (value === undefined) return fail('missing')
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return fail('fields')
   const category = value.category ?? row.category
-  if (!categories.has(category)) return null
+  if (!categories.has(category)) return fail('fields')
   if (row.eventId) {
-    if (row.eventId !== value.eventId || !row.mainText) return null
+    if (row.eventId !== value.eventId || !row.mainText) return fail('fields')
     const issue = { eventId: row.eventId, category: row.category }
     for (const key of ['title', 'oneLine', 'whatHappened', 'meaning', 'impact', 'watch']) {
       issue[key] = clean(value[key])
-      if (!korean(issue[key])) return null
+      if (!korean(issue[key])) return fail('fields')
     }
     for (const [key, a, b] of [
       ['terms', 'word', 'desc'],
       ['intents', 'label', 'text'],
     ]) {
       const list = value[key] ?? (key === 'terms' ? [] : null)
-      if (!Array.isArray(list) || (key === 'terms' ? list.length > 3 : !list.length)) return null
+      if (!Array.isArray(list) || (key === 'terms' ? list.length > 3 : !list.length)) return fail(key)
       issue[key] = list.map((x) => ({ [a]: clean(x?.[a]), [b]: clean(x?.[b]) }))
-      if (issue[key].some((x) => !x[a] || !korean(x[b]))) return null
+      if (issue[key].some((x) => !x[a] || !korean(x[b]))) return fail(key)
     }
     return issue
   }
@@ -66,7 +67,11 @@ export function validateResult(row, value) {
     importance: value.importance,
     category,
   }
-  if (!row.text || !isPublishable(result)) return null
+  if (editorialNoise.test(result.summary + ' ' + result.background)) return fail('noise')
+  if (summaryBroken(result)) return fail('summary')
+  if (summaryBroken({ summary: result.background })) return fail('background')
+  if (result.background === result.summary) return fail('repeat')
+  if (!row.text || !isPublishable(result)) return fail('fields')
   if (
     row.views?.left?.text &&
     row.views?.right?.text &&
@@ -80,7 +85,7 @@ export function validateResult(row, value) {
   return result
 }
 
-export function parseResults(raw, rows, issues) {
+export function parseResults(raw, rows, issues, onFailure = () => {}) {
   const parsed = JSON.parse(
     raw
       .trim()
@@ -93,7 +98,10 @@ export function parseResults(raw, rows, issues) {
   for (const row of rows) {
     const id = issues ? row.eventId : row.id
     const value = issues ? parsed.find((x) => x?.eventId === id) : parsed[id]
-    const result = validateResult(row, value)
+    const result = validateResult(row, value, (reason) => {
+      onFailure(id, reason)
+      return null
+    })
     if (result) accepted.set(id, result)
   }
   return accepted

@@ -1,3 +1,4 @@
+import { pushNews, sameNews } from './lib-news-git.mjs'
 import { allowance, publishBy, workerStop } from './lib-budget.mjs'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync } from 'node:fs'
@@ -11,7 +12,7 @@ import { run } from './lib-process.mjs'
 import { sleep } from './lib-fetch.mjs'
 import { repo, data, readJson, saveJson } from './lib-files.mjs'
 
-export function git(args, input) {
+export function git(args, input, index) {
   return execFileSync('git', args, {
     input,
     cwd: repo,
@@ -20,7 +21,12 @@ export function git(args, input) {
     windowsHide: true,
     encoding: 'utf8',
     stdio: 'pipe',
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
+    env: {
+      ...process.env,
+      ...(index ? { GIT_INDEX_FILE: index } : {}),
+      GIT_TERMINAL_PROMPT: '0',
+      GCM_INTERACTIVE: 'never',
+    },
   }).trim()
 }
 
@@ -210,7 +216,7 @@ export async function retryDeployment() {
   const head = currentMaster()
   const feed = JSON.parse(git(['show', 'HEAD:public/feed.json']))
   const issues = JSON.parse(git(['show', 'HEAD:public/issues.json']))
-  if (saved.expectedGeneratedAt !== feed.generatedAt || (saved.commit && saved.commit !== head))
+  if (saved.expectedGeneratedAt !== feed.generatedAt || !sameNews(git, saved.commit, head))
     throw Error('git_dirty')
   await deploy(feed, issues)
   await rm(marker, { force: true })
@@ -236,18 +242,15 @@ export async function publish(
     if (git(['log', '--format=%s', 'origin/master..HEAD'])) throw Error('git_dirty')
     saveJson(join(repo, '_feed_pending.json'), full)
   }
-  const files = ['public/feed.json', 'public/issues.json']
-  saveJson(join(repo, files[0]), feed)
-  saveJson(join(repo, files[1]), issues)
-  if (git(['diff', '--name-only', '--', ...files]))
-    git(['commit', '--only', '-m', '뉴스 자동 갱신', '--', ...files])
   const marker = join(repo, '_deploy_failed.json')
-  saveJson(marker, {
-    commit: git(['rev-parse', 'HEAD']),
-    failedAt: new Date().toISOString(),
-    expectedGeneratedAt: feed.generatedAt,
-  })
-  git(['push', 'origin', 'HEAD:refs/heads/master'])
+  const original = process.env.WITCHHUNT_BASE || git(['rev-parse', 'HEAD'])
+  await pushNews(git, original, feed, issues, (commit) =>
+    saveJson(marker, {
+      commit,
+      failedAt: new Date().toISOString(),
+      expectedGeneratedAt: feed.generatedAt,
+    }),
+  )
   report.github = true
   progress('deploy')
   await deploy(feed, issues)

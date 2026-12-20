@@ -94,7 +94,7 @@ async function work() {
   const needs = new Set(events.filter((e) => !isPublishable(e)).map((e) => e.id))
   if (needs.size && !rows.some((r) => needs.has(r.id))) throw Error('no_body')
   progress('summaries')
-  const ai = await generate(rows, false, { askAI })
+  const ai = await generate(rows, false, { askAI, report })
   report.summaries = ai.count
   report.attempts = ai.attempts
   if (ai.reason) report.problems.push(ai.reason)
@@ -121,7 +121,8 @@ async function work() {
       await step('build-issues', Math.min(3 * minute, editingBy - Date.now() - 2 * minute))
       const issues = input('_issue_in.json')
       report.issueRequests = issues.length
-      const result = await generate(issues, true, { askAI })
+      const result = await generate(issues, true, { askAI, report })
+      report.issueAttempts = result.attempts
       report.issues = result.count
       if (result.reason) report.problems.push(result.reason)
       if (result.count) await step('apply-issues')

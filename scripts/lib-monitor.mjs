@@ -1,3 +1,4 @@
+import { rejectionMessages } from './lib-diagnostics.mjs'
 const hour = 3600000
 const kst = 9 * hour
 export function slot(now) {
@@ -19,6 +20,7 @@ export function assess(status, progress, now = Date.now()) {
     flags.push('이번 회차 실행 기록 없음')
   } else {
     if (status.state !== 'ok') flags.push(...(status.problems?.length ? status.problems : ['실행 실패']))
+    flags.push(...rejectionMessages(status))
     if (status.uploaded === false) flags.push('원격 상태 기록 실패')
     if (!status.github) flags.push('GitHub 미반영')
     if (!status.live) flags.push('운영 반영 미확인')

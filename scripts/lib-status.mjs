@@ -1,3 +1,4 @@
+import { publicFailures } from './lib-diagnostics.mjs'
 import { join } from 'node:path'
 import { saveJson, repo, readJson } from './lib-files.mjs'
 import { daily, counters } from './lib-daily.mjs'
@@ -18,6 +19,8 @@ export const reasons = {
   vercel_cli: 'Vercel 명령 실행 실패',
   newer_live: '운영 사이트에 더 최신 자료가 있어 배포 보류',
   sync: '최신 코드 동기화 실패',
+  news_changed: '원격 기사 또는 해설이 변경돼 덮어쓰기 보류',
+  sync_busy: '원격 코드 연속 변경으로 이번 전송 보류',
   git_dirty: '작업 중인 Git 변경 확인 필요',
   collect: '기사 수집 실패',
   articles: '원문 수집 실패',
@@ -64,6 +67,7 @@ export function statusSnapshot(report) {
     'collected',
     'applied',
     'attempts',
+    'issueAttempts',
     'ready',
     'published',
     'pending',
@@ -88,6 +92,8 @@ export function statusSnapshot(report) {
       if (Number.isSafeInteger(c[key])) result.comparison[key] = c[key]
     }
   }
+  const rejected = publicFailures(report.diagnostics)
+  if (Object.keys(rejected).length) result.rejections = rejected
   result.problems = [
     ...new Set(report.problems.filter((p) => Object.hasOwn(reasons, p)).map((p) => reasons[p])),
   ]
@@ -102,6 +108,7 @@ export function record(report) {
     uploaded: false,
     codexVersion: report.codexVersion,
     nodeVersion: process.version,
+    diagnostics: report.diagnostics,
   })
   saveJson(join(repo, '.pipeline', 'progress.json'), {
     startedAt: status.startedAt,
@@ -116,6 +123,7 @@ export function record(report) {
     uploaded: true,
     codexVersion: report.codexVersion,
     nodeVersion: process.version,
+    diagnostics: report.diagnostics,
   })
 }
 function upload(status) {
@@ -147,15 +155,19 @@ export function recordRecovery(feed) {
   const path = join(repo, '.pipeline', 'status.json')
   const old = readJson(path)
   if (
-    old.stage !== 'deploy' ||
+    !['deploy', 'github'].includes(old.stage) ||
     old.live ||
-    !old.github ||
-    Date.parse(old.startedAt) > Date.parse(feed.generatedAt)
+    old.ready !== feed.events.length ||
+    !(
+      Date.parse(old.startedAt) <= Date.parse(feed.generatedAt) &&
+      Date.parse(feed.generatedAt) <= Date.parse(old.finishedAt)
+    )
   )
     return
   const local = {
     ...old,
     recovered: true,
+    github: true,
     live: true,
     published: feed.events.length,
     recoveredAt: new Date().toISOString(),
@@ -166,7 +178,7 @@ export function recordRecovery(feed) {
       ([key, label]) =>
         old.problems.includes(label) &&
         !key.startsWith('vercel_') &&
-        !['deploy', 'live_mismatch', 'pipeline_timeout', 'worker_exit'].includes(key),
+        !['github', 'deploy', 'live_mismatch', 'pipeline_timeout', 'worker_exit'].includes(key),
     )
     .map(([key]) => key)
   local.state = problems.length ? 'partial' : 'ok'
