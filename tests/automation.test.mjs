@@ -1,0 +1,298 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { createHash } from 'node:crypto'
+import { mkdtempSync, rmSync, mkdirSync, cpSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { extractBody } from '../scripts/lib-article.mjs'
+import { generate, classifyAI } from '../scripts/lib-ai.mjs'
+import { validateResult } from '../scripts/lib-quality.mjs'
+import { publication, matchesLive } from '../scripts/lib-publish.mjs'
+import { fetchRetry } from '../scripts/lib-fetch.mjs'
+import { readJson, saveJson } from '../scripts/lib-files.mjs'
+import { run } from '../scripts/lib-process.mjs'
+
+const summary = {
+  summary: '교육위원회가 교원 보호법을 논의했다.',
+  background: '교사들의 요구가 이어졌다.',
+  category: '사회',
+  importance: 5,
+}
+const row = (id) => ({
+  id,
+  title: '교원 보호법',
+  category: '사회',
+  text: '교원 보호 논의',
+  sourceUrl: 'https://example.com/' + id,
+})
+const temp = (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'witchhunt-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  return dir
+}
+test('HTML 메뉴, 광고, 잘린 본문과 오류 페이지 제외', () => {
+  const body = '교사들이 지원을 요청했다고 전했다. '.repeat(200)
+  const text = extractBody(
+    '<nav>상단 메뉴</nav><article><header>광고</header><p>' +
+      body +
+      '</p><aside>관련 기사</aside></article><footer>댓글</footer>',
+  )
+  assert.ok(text.length > 1600 && text.length <= 4800)
+  assert.doesNotMatch(text, /메뉴|광고|관련|댓글/)
+  assert.equal(extractBody('<article>로그인이 필요합니다.</article>'), '')
+})
+test('429, 500 재시도 후 실패 처리, 403 즉시 중단', async (t) => {
+  let calls = 0
+  t.mock.method(globalThis, 'fetch', async () => new Response('거절', { status: [429, 500, 403][calls++] }))
+  await assert.rejects(fetchRetry('fake', {}, { retries: 2, backoffMs: 0 }), /500/)
+  await assert.rejects(fetchRetry('fake', {}, { backoffMs: 0 }), /403/)
+  assert.equal(calls, 3)
+})
+test('깨진 글자, 내용 누락, 다른 사건 해설, 예상 밖 필드 차단', () => {
+  for (const bad of [
+    { summary: '원문…' },
+    { background: [] },
+    { importance: 12 },
+    { summary: '한글???' },
+    { category: '오류' },
+    { background: '한글�.' },
+  ]) {
+    assert.equal(validateResult(row('a'), { ...summary, ...bad }), null)
+  }
+  assert.deepEqual(validateResult(row('a'), { ...summary, url: 'fake' }), summary)
+  assert.equal(
+    validateResult({ eventId: 'b', category: '정치', mainText: '본문' }, { eventId: 'a', category: '정치' }),
+    null,
+  )
+})
+test('4건씩 요청하고 누락만 재요청, 같은 원문만 재사용', async (t) => {
+  const dir = temp(t),
+    rows = ['a', 'b', 'c', 'd', 'e'].map(row)
+  const calls = []
+  const askAI = async (batch) => {
+    calls.push(batch.map((r) => r.id))
+    return {
+      raw: JSON.stringify(
+        Object.fromEntries(
+          batch.filter((r) => calls.length > 1 || !['b', 'd'].includes(r.id)).map((r) => [r.id, summary]),
+        ),
+      ),
+    }
+  }
+  assert.equal((await generate(rows, false, { askAI, dir })).count, 5)
+  assert.deepEqual(calls, [['a', 'b', 'c', 'd'], ['e'], ['b', 'd']])
+  rows[0].text = '수정된 원문'
+  await generate(rows, false, { askAI, dir })
+  assert.deepEqual(calls.slice(3), [['a']])
+})
+test('중단 후 앞 묶음 보존, 인증 실패 반복 방지', async (t) => {
+  const dir = temp(t),
+    rows = ['a', 'b', 'c', 'd', 'e'].map(row)
+  const askAI = async (batch) => {
+    if (batch.length === 1) throw Error('중단')
+    return { raw: JSON.stringify(Object.fromEntries(batch.map((r) => [r.id, summary]))) }
+  }
+  await assert.rejects(generate(rows, false, { askAI, dir }), /중단/)
+  assert.equal(Object.keys(readJson(join(dir, '_summaries.json'))).length, 4)
+  const result = await generate(rows, false, {
+    dir,
+    askAI: async () => ({ raw: '', reason: classifyAI('401 Unauthorized') }),
+  })
+  assert.deepEqual(result, { count: 4, attempts: 1, reason: 'ai_login' })
+  assert.equal(classifyAI('usage limit'), 'ai_quota')
+  assert.equal(classifyAI('model is not supported'), 'ai_model')
+})
+test('없는 결과, 빈 결과, 원문 불일치 시각 유지. 적용된 기사만 시각 갱신', (t) => {
+  const dir = temp(t)
+  mkdirSync(join(dir, 'public'))
+  const path = join(dir, 'public/feed.json'),
+    out = join(dir, '_summaries.json')
+  const rows = ['a', 'b'].map(row)
+  const initial = {
+    events: rows.map((r) => ({ ...r, _repUrl: r.sourceUrl, articles: [], summarizedAt: 'old' })),
+  }
+  saveJson(path, initial)
+  saveJson(join(dir, '_articles.json'), rows)
+  const apply = () =>
+    spawnSync(process.execPath, ['scripts/apply-summaries.mjs'], {
+      env: { ...process.env, WITCHHUNT_WORK: dir },
+    })
+  for (const raw of [null, '{}', '{', '{"b":"단순 문자열"}', '{"x":{}}']) {
+    if (raw) writeFileSync(out, raw)
+    assert.notEqual(apply().status, 0)
+    assert.deepEqual(readJson(path), initial)
+  }
+  rows[1].sourceUrl = 'https://other.com'
+  saveJson(join(dir, '_articles.json'), rows)
+  saveJson(out, { a: summary, b: summary })
+  assert.equal(apply().status, 0)
+  const after = readJson(path)
+  assert.equal(after.events[0].summarizedAt, after.summarizedAt)
+  assert.equal(after.events[1].summarizedAt, 'old')
+})
+test('19건 차단, 20건부터 완성본만 배포, 같은 수집 시각의 다른 해설도 감지', async (t) => {
+  const now = new Date().toISOString()
+  const valid = Array.from({ length: 20 }, (_, id) => ({ id, ...summary }))
+  const feed = { generatedAt: now, summarizedAt: now, events: [{}, ...valid] }
+  assert.throws(() => publication({ ...feed, events: feed.events.slice(0, 20) }), /too_few/)
+  assert.deepEqual(publication(feed).events, valid)
+  t.mock.method(globalThis, 'fetch', async (url) =>
+    Response.json(url.includes('feed.json') ? feed : { issues: [] }),
+  )
+  assert.equal(await matchesLive(feed, { issues: [{}] }), false)
+  assert.equal(await matchesLive(feed, { issues: [] }), true)
+})
+test('시간을 초과한 자식 작업만 종료', async () => {
+  const result = await run(process.execPath, ['-e', 'setTimeout(()=>{},10000)'], { timeout: 150 })
+  assert.equal(result.expired, true)
+})
+
+test(
+  '격리 저장소에서 실패 보류 → 정상 갱신 → 배포 실패 감지 및 복구, 공개 상태 개인정보 제외',
+  { skip: process.platform === 'win32' },
+  (t) => {
+    const base = temp(t),
+      dir = join(base, 'app'),
+      remote = join(base, 'origin.git'),
+      bin = join(base, 'bin')
+    for (const folder of [dir, bin, join(dir, 'public')]) mkdirSync(folder)
+    for (const file of ['scripts', 'shared', 'AGENTS.md', '.gitignore'])
+      cpSync(file, join(dir, file), { recursive: true })
+    const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: 'pipe' }).trim()
+    git('init', '-b', 'master')
+    git('config', 'user.email', 'test@example.invalid')
+    git('config', 'user.name', 'Test')
+    git('init', '--bare', remote)
+    git('remote', 'add', 'origin', remote)
+    // 복사본에서만 테스트 프로젝트를 허용해 배포용 디렉터리와 CLI 호출을 검증한다.
+    const publisher = join(dir, 'scripts/lib-publish.mjs')
+    writeFileSync(
+      publisher,
+      readFileSync(publisher, 'utf8').replace(
+        /[0-9a-f]{64}/,
+        createHash('sha256').update('offline').digest('hex'),
+      ),
+    )
+    const now = new Date().toISOString()
+    const events = Array.from({ length: 20 }, (_, i) => {
+      const title = String.fromCharCode(44032 + i).repeat(14),
+        url = 'https://kbs.co.kr/old/' + i
+      return {
+        ...summary,
+        id: 'ev-' + i,
+        title,
+        _repUrl: url,
+        articles: [{ title, url, outlet: 'KBS' }],
+        firstSeen: now,
+        publishedAt: now,
+        outletCount: 1,
+      }
+    })
+    saveJson(join(dir, 'public/feed.json'), { generatedAt: now, events })
+    saveJson(join(dir, 'public/issues.json'), { generatedAt: now, issues: [] })
+    writeFileSync(join(dir, '.env'), 'NAVER_CLIENT_ID=offline\nNAVER_CLIENT_SECRET=never-export-me\n')
+    git('add', '.')
+    git('commit', '-m', 'initial')
+    git('push', '-u', 'origin', 'master')
+    const before = git('rev-parse', 'HEAD')
+    const mock = join(base, 'offline.mjs')
+    writeFileSync(
+      mock,
+      `
+ import {readFileSync,existsSync} from 'node:fs'
+ globalThis.fetch=async input=>{
+   const u=new URL(input)
+   if(u.hostname==='openapi.naver.com'){
+     if(process.env.MODE==='recover')return Response.json({items:[]})
+     return Response.json({items:['hani.co.kr','sedaily.com','kbs.co.kr'].map((host,i)=>({
+       title:'국회 교육위원회 교원 보호 대책 논의',description:'교육위원회 회의',originallink:'https://'+host+'/news/'+process.env.MODE,
+       pubDate:new Date(Date.now()-i*60000).toUTCString()
+     }))})
+   }
+   if(u.hostname==='witchhunt-news.vercel.app'){
+     if(process.env.MODE==='cli' && !existsSync(process.env.APP+'/.pipeline/deployed'))return Response.json({})
+     if(process.env.MODE==='deploy_fail')return Response.json({})
+     return Response.json(JSON.parse(readFileSync(process.env.APP+'/public'+u.pathname)))
+   }
+   return new Response('<article>'+'국회 교육위원회는 교원 보호 대책을 논의했다. '.repeat(10)+'</article>')
+ }
+ `,
+    )
+    writeFileSync(
+      join(bin, 'codex'),
+      `#!/usr/bin/env node
+ const fs=require('fs')
+ const rows=JSON.parse(fs.readFileSync(0,'utf8').trim().split('\\n').at(-1))
+ if(process.env.MODE==='login'){console.error('401 Unauthorized never-export-me');process.exit(1)}
+ fs.writeFileSync('answer.json',JSON.stringify(Object.fromEntries(rows.map(r=>[r.id,${JSON.stringify(summary)}]))))
+ `,
+      { mode: 0o755 },
+    )
+    writeFileSync(
+      join(bin, 'npx'),
+      `#!/bin/sh
+ test -f public/feed.json && test -f public/issues.json && test ! -f .env && test ! -d .pipeline && test "$VERCEL_PROJECT_ID" = offline && touch "$APP/.pipeline/deployed"
+ echo "vercel login" >&2
+ exit 1
+ `,
+      { mode: 0o755 },
+    )
+    const start = (mode) => {
+      const result = spawnSync(process.execPath, ['scripts/start.mjs'], {
+        cwd: dir,
+        encoding: 'utf8',
+        timeout: 25000,
+        env: {
+          ...process.env,
+          APP: dir,
+          PATH: bin + ':' + process.env.PATH,
+          MODE: mode,
+          NODE_OPTIONS: '--import=' + JSON.stringify(mock),
+          VERCEL_PROJECT_ID: '',
+          VERCEL_ORG_ID: '',
+        },
+      })
+      const text = git('show', 'origin/automation-status:status.json')
+      assert.doesNotMatch(text, /never-export-me|\.env|https:|prompt|기사 본문/)
+      const snapshot = JSON.parse(text)
+      assert.equal(result.status, ['ok', 'cli'].includes(mode) ? 0 : 1, result.stdout + result.stderr)
+      return snapshot
+    }
+    assert.match(start('login').problems.join(), /로그인/)
+    assert.equal(git('rev-parse', 'HEAD'), before)
+    const success = start('ok')
+    assert.equal(success.live, true)
+    assert.ok(success.summaries >= 1)
+    assert.equal(git('status', '--porcelain'), '')
+    assert.equal(git('ls-tree', '--name-only', 'origin/automation-status'), 'status.json')
+    // 값이 다른 운영 프로젝트로 잘못 배포하는 것도 막아야 한다.
+    assert.match(start('deploy_fail').problems.join(), /프로젝트/)
+    const marker = join(dir, '_deploy_failed.json')
+    assert.ok(existsSync(marker))
+    assert.equal(start('recover').state, 'failed')
+    assert.ok(!existsSync(marker))
+    mkdirSync(join(dir, '.vercel'))
+    saveJson(join(dir, '.vercel/project.json'), { orgId: 'offline', projectId: 'offline' })
+    assert.equal(start('cli').live, true)
+    assert.ok(existsSync(join(dir, '.pipeline/deployed')))
+  },
+)
+
+test('첫 묶음 전체가 깨져도 2건씩 나눠 다시 시도한다', async (t) => {
+  const calls = []
+  const result = await generate(['a', 'b', 'c', 'd'].map(row), false, {
+    dir: temp(t),
+    askAI: async (batch) => {
+      calls.push(batch.length)
+      return {
+        raw:
+          batch.length > 2
+            ? '잘린 응답'
+            : JSON.stringify(Object.fromEntries(batch.map((r) => [r.id, summary]))),
+      }
+    },
+  })
+  assert.deepEqual(calls, [4, 2, 2])
+  assert.equal(result.count, 4)
+})

@@ -1,20 +1,97 @@
-// 사건 하나가 '사람에게 보여줄 만한 상태인지' 판정하는 공용 기준.
-// ⚠️ 같은 판정을 dump-articles(재요약 대상 고르기)와 push-feed(배포 제외)가 함께 쓴다.
-//    예전에 언론사 분류표를 두 벌 두었다가 어긋난 적이 있어, 이 기준은 한 곳에만 둔다.
-
-// 요약이 'AI 요약'이 아니라 네이버 원문 조각인지 판정
+// 생성 직후와 배포 직전에 동일한 기준을 쓴다.
+const categories = new Set(['정치', '경제', '사회', '국제', '주식', '크립토', '예측시장'])
+export function decodeEntities(text) {
+  const names = { quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ', amp: '&', middot: '·', hellip: '…' }
+  return text.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (token, name) => {
+    if (!name.startsWith('#')) return Object.hasOwn(names, name) ? names[name] : token
+    const n = name[1].toLowerCase() === 'x' ? parseInt(name.slice(2), 16) : Number(name.slice(1))
+    return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '�'
+  })
+}
+function clean(value) {
+  if (typeof value !== 'string') return ''
+  const t = decodeEntities(value).trim().replace(/\s+/g, ' ')
+  return !t || t.length > 4000 || /�|\?{3}|<[^>]+>|&(?:#x?[\da-f]+|[a-z]+);/i.test(t) ? '' : t
+}
+function korean(s) {
+  const questions = (s.match(/\?/g) || []).length
+  return /[가-힣]/.test(s) && !(questions >= 3 && questions > s.length * 0.15)
+}
 export function summaryBroken(ev) {
-  const t = (ev.summary || '').trim()
-  if (!t) return true
-  // 말줄임표로 끝나면 원문이 중간에서 잘린 것 — '.'으로 끝나 보여도 AI 요약이 아니다
-  if (/(\.\.\.|…|⋯)$/.test(t)) return true
-  if (!/[.!?]$/.test(t)) return true
-  if (/&[a-zA-Z]+;|&#\d+;/.test(t)) return true
-  if (/ {2,}/.test(t)) return true
-  return false
+  const s = clean(ev.summary)
+  return !korean(s) || !/[.!?]$/.test(s) || /(?:\.\.\.|…|⋯)[.!?]?$/.test(s) || s !== ev.summary
+}
+export function isPublishable(ev) {
+  const b = clean(ev.background)
+  return (
+    !summaryBroken(ev) &&
+    b === ev.background &&
+    korean(b) &&
+    !summaryBroken({ summary: b }) &&
+    b !== ev.summary &&
+    Number.isInteger(ev.importance) &&
+    ev.importance >= 1 &&
+    ev.importance <= 10 &&
+    categories.has(ev.category)
+  )
+}
+export function validateResult(row, value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null
+  const category = value.category ?? row.category
+  if (!categories.has(category)) return null
+  if (row.eventId) {
+    if (row.eventId !== value.eventId || !row.mainText) return null
+    const issue = { eventId: row.eventId, category: row.category }
+    for (const key of ['title', 'oneLine', 'whatHappened', 'meaning', 'impact', 'watch']) {
+      issue[key] = clean(value[key])
+      if (!korean(issue[key])) return null
+    }
+    for (const [key, a, b] of [
+      ['terms', 'word', 'desc'],
+      ['intents', 'label', 'text'],
+    ]) {
+      const list = value[key] ?? (key === 'terms' ? [] : null)
+      if (!Array.isArray(list) || (key === 'terms' ? list.length > 3 : !list.length)) return null
+      issue[key] = list.map((x) => ({ [a]: clean(x?.[a]), [b]: clean(x?.[b]) }))
+      if (issue[key].some((x) => !x[a] || !korean(x[b]))) return null
+    }
+    return issue
+  }
+  const result = {
+    summary: clean(value.summary),
+    background: clean(value.background),
+    importance: value.importance,
+    category,
+  }
+  if (!row.text || !isPublishable(result)) return null
+  if (
+    row.views?.left?.text &&
+    row.views?.right?.text &&
+    korean(clean(value.viewLeft)) &&
+    korean(clean(value.viewRight))
+  ) {
+    result.viewLeft = clean(value.viewLeft)
+    result.viewRight = clean(value.viewRight)
+    if (korean(clean(value.issue))) result.issue = clean(value.issue)
+  }
+  return result
 }
 
-// 화면에 내보내도 되는 사건인가 = AI 요약을 제대로 거쳤는가
-export function isPublishable(ev) {
-  return !!ev.background && !summaryBroken(ev)
+export function parseResults(raw, rows, issues) {
+  const parsed = JSON.parse(
+    raw
+      .trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/\s*```$/, ''),
+  )
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) !== issues)
+    throw Error('AI 결과 형식 오류')
+  const accepted = new Map()
+  for (const row of rows) {
+    const id = issues ? row.eventId : row.id
+    const value = issues ? parsed.find((x) => x?.eventId === id) : parsed[id]
+    const result = validateResult(row, value)
+    if (result) accepted.set(id, result)
+  }
+  return accepted
 }

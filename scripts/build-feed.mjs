@@ -4,17 +4,15 @@
 // 요약(summary)은 일단 출판사 설명문으로 채워두고, AI 요약은 다음 단계(에이전트)가 덮어쓴다.
 //   실행:  node scripts/build-feed.mjs
 // =====================================================================
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
-import { dirname, join } from 'node:path'
+import { readFileSync, mkdirSync } from 'node:fs'
+import { data as ROOT, repo, saveJson } from './lib-files.mjs'
+import { join } from 'node:path'
 import { mergeEvents, prepareEvent, isPrediction } from '../shared/feed.mjs'
 import { outlets, outletFromUrl } from '../shared/outlets.mjs'
 import { fetchRetry } from './lib-fetch.mjs'
 import { classifyCategory } from './lib-category.mjs'
 import { sortForDisplay } from './lib-order.mjs'
 
-const __dirname = dirname(fileURLToPath(import.meta.url))
-const ROOT = join(__dirname, '..')
 const NOW = new Date().toISOString()
 // 한 사건이 피드에 머무는 최대 기간(처음 등장 시점·기사 발행 시점 기준).
 // ⚠️ 기본 분야는 길게 두면 같은 사건이 계속 자리를 차지하므로 1.5일로 짧게 유지한다.
@@ -25,7 +23,7 @@ const CAT_MAX_AGE_DAYS = { 주식: 3, 크립토: 3, 예측시장: 5 }
 // --- .env에서 네이버 키 읽기 ---
 function loadEnv() {
   try {
-    const raw = readFileSync(join(ROOT, '.env'), 'utf8')
+    const raw = readFileSync(join(repo, '.env'), 'utf8')
     const env = {}
     for (const line of raw.split('\n')) {
       const m = line.match(/^\s*([A-Z_]+)\s*=\s*(.*)\s*$/)
@@ -217,11 +215,9 @@ const ageMs = (p) => {
 
 async function fetchNaver(query) {
   const url = `https://openapi.naver.com/v1/search/news.json?query=${encodeURIComponent(query)}&display=100&sort=date`
-  const res = await fetchRetry(url, {
+  const data = await fetchRetry(url, {
     headers: { 'X-Naver-Client-Id': NAVER_ID, 'X-Naver-Client-Secret': NAVER_SECRET },
-  })
-  if (!res.ok) throw new Error(`naver ${res.status}`)
-  const data = await res.json()
+  }, { read: r => r.json() })
   return (data.items ?? []).map((it) => {
     const link = it.originallink || it.link
     const o = outletFromUrl(link)
@@ -239,11 +235,8 @@ async function fetchNaver(query) {
 // 기사 페이지에서 대표사진 + 설명문
 async function fetchOg(target) {
   try {
-    const ctrl = new AbortController()
-    const timer = setTimeout(() => ctrl.abort(), 7000)
-    const r = await fetch(target, { redirect: 'follow', signal: ctrl.signal, headers: { 'User-Agent': 'Mozilla/5.0 (compatible; HannunBot/1.0)' } })
-    clearTimeout(timer)
-    const html = (await r.text()).slice(0, 250000)
+    const html = await fetchRetry(target, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; HannunBot/1.0)' } },
+      { retries: 2, timeoutMs: 7000, read: async r => (await r.text()).slice(0,250000) })
     const im = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) || html.match(/<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i)
     let image = im ? im[1] : ''
     if (image && !/^https?:\/\//i.test(image)) { try { image = new URL(image, target).href } catch { image = '' } }
@@ -276,11 +269,8 @@ function parseRss(xml, outlet) {
 
 async function fetchRss(url, outlet) {
   try {
-    const ctrl = new AbortController()
-    const timer = setTimeout(() => ctrl.abort(), 8000)
-    const r = await fetch(url, { redirect: 'follow', signal: ctrl.signal, headers: { 'User-Agent': 'Mozilla/5.0' } })
-    clearTimeout(timer)
-    return parseRss(await r.text(), outlet)
+    return await fetchRetry(url, { headers: { 'User-Agent': 'Mozilla/5.0' } },
+      { retries: 2, timeoutMs: 8000, read: async r => parseRss(await r.text(), outlet) })
   } catch (err) {
     console.warn('RSS 수집 실패', outlet, err.message)
     return []
@@ -657,7 +647,7 @@ async function main() {
 
   mkdirSync(join(ROOT, 'public'), { recursive: true })
   const out = { generatedAt: NOW, events }
-  writeFileSync(join(ROOT, 'public', 'feed.json'), JSON.stringify(out, null, 1), 'utf8')
+  saveJson(join(ROOT, 'public', 'feed.json'), out)
   console.log(`✅ public/feed.json 저장 완료 (사건 ${events.length}개)`)
 }
 

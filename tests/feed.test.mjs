@@ -89,7 +89,7 @@ test('격리된 파일에서 수집 → 비교 → 해설까지 원문 주소가
         }))
         return Response.json({items})
       }
-      return new Response('<html>기사 본문 자료</html>')
+      return new Response('<html><article>'+'국회 교육위원회가 교원 보호를 위한 대책을 논의했다. '.repeat(6)+'</article></html>')
     }
   `)
   const run = name => execFileSync(process.execPath, ['--import','./offline.mjs','scripts/'+name+'.mjs'],{cwd:root})

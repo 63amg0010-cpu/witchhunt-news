@@ -6,3 +6,13 @@ _summaries.json
 *.ps1
 node_modules
 dist
+
+.pipeline/
+logs/
+_issue_in.json
+_issue_out.json
+_reactions.json
+_feed_pending.json
+_deploy_failed.json
+*.json.*.tmp
+HANDOFF.md

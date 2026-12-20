@@ -7,6 +7,8 @@
     "node": "22.x"
   },
   "scripts": {
+    "test": "node --test",
+    "status": "node scripts/check-automation.mjs",
     "dev": "vite --config vite.config.ts",
     "build": "tsc -b && vite build --config vite.config.ts",
     "preview": "vite preview --config vite.config.ts"
