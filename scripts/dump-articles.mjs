@@ -1,3 +1,4 @@
+import { fromSource } from './lib-dates.mjs'
 import { join } from 'node:path'
 import { data, readJson, saveJson, comparisons } from './lib-files.mjs'
 import { pickContrast } from './lib-contrast.mjs'
@@ -25,16 +26,20 @@ for (const ev of [...missing, ...compare]) {
     continue
   }
   if (primary.alternate) counts.alternates++
-  const row = { id: ev.id, category: ev.category, title: ev.title, ...primary }
+  const row = { editorialVersion: 3, id: ev.id, category: ev.category, title: ev.title, ...primary }
   const { left, right } = pickContrast(ev)
   if (left && right) {
-    const source = async (a) => ({
-      sourceUrl: a.url,
-      lean: a.lean,
-      outlet: a.outlet,
-      title: a.title,
-      text: await articleBody(a.url, ev.id + '-' + a.lean),
-    })
+    const source = async (a) => {
+      const text = await articleBody(a.url, ev.id + '-' + a.lean)
+      return {
+        sourceUrl: a.url,
+        lean: a.lean,
+        outlet: a.outlet,
+        title: a.title,
+        text,
+        ...fromSource(text, a.publishedAt),
+      }
+    }
     const pair = await Promise.all([source(left), source(right)])
     const views = { left: pair[0], right: pair[1] }
     if (views.left.text && views.right.text && views.left.text !== views.right.text) {

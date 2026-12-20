@@ -1,27 +1,12 @@
+import { groundedNumbers, hasRelative, datedText } from './lib-dates.mjs'
+export { groundedNumbers } from './lib-dates.mjs'
+import { sentences, limits, updated, preflight, missingEvidence } from './lib-copy.mjs'
 import { editorialNoise } from './lib-quality.mjs'
 
 const compact = (s) => s.normalize('NFKC').replace(/\s+/g, '')
-const sentences = (s) =>
-  s
-    .split(/(?<=[.!?])\s+/)
-    .map((s) => s.trim())
-    .filter(Boolean)
 function complete(s, min, max) {
   const lines = sentences(s)
   return /[.!?]$/.test(s) && lines.length >= min && lines.length <= max
-}
-const numbers = (s) =>
-  s
-    .normalize('NFKC')
-    .replace(/(\d),(?=\d{3}(?:\D|$))/g, '$1')
-    .replace(/(\d)\s+(?=[%가-힣])/g, '$1')
-    .replace(/(억|만|조)\s+(?=원|달러)/g, '$1')
-    .match(
-      /[-+]?\d+(?:\.\d+)?(?:%포인트|%p|%|조원|억원|만원|억달러|만달러|달러|원|조|억|만|명|건|년|월|일|회|위|배|대|점|개|시|분|초|km|kg)?/gi,
-    ) || []
-export function groundedNumbers(copy, source) {
-  const known = new Set(numbers(source))
-  return numbers(copy).every((t) => known.has(t))
 }
 function repeats(lines) {
   const texts = lines.flatMap(sentences).map(compact)
@@ -37,6 +22,10 @@ function plain(v) {
 // 먼저 단순 규칙으로 거른 다음 별도의 AI 검수에 넘긴다.
 export function screen(row, v, fail = () => null) {
   if (!v) return null
+  if (updated(row)) {
+    const bad = preflight(row, v, editorialNoise)
+    if (bad.size) return fail(bad.values().next().value, [...bad.keys()], Object.fromEntries(bad))
+  }
   if (row.eventId) {
     const sections = [
       v.oneLine,
@@ -54,7 +43,7 @@ export function screen(row, v, fail = () => null) {
     ].join(' ')
     if (editorialNoise.test(text)) return fail('noise')
     if (/오늘|내일|어제|이번 주|다음 주/.test(text)) return fail('relative')
-    if (!groundedNumbers(text, row.mainText + ' ' + row.otherText)) return fail('units')
+    if (!updated(row) && !groundedNumbers(text, row.mainText + ' ' + row.otherText)) return fail('units')
     for (const [key, min, max] of [
       ['oneLine', 1, 1],
       ['whatHappened', 3, 5],
@@ -69,10 +58,11 @@ export function screen(row, v, fail = () => null) {
       return fail('repeat')
     return v
   }
-  if (!complete(v.summary, v.importance >= 8 ? 3 : 2, v.importance >= 8 ? 4 : 3)) return fail('summary')
-  if (!complete(v.background, 2, 3)) return fail('background')
+  const bounds = limits(row, v.importance)
+  if (!complete(v.summary, ...bounds.main)) return fail('summary')
+  if (!complete(v.background, ...bounds.bg)) return fail('background')
   if (repeats([v.summary, v.background])) return fail('repeat')
-  if (!groundedNumbers(v.summary + ' ' + v.background, row.text)) return fail('units')
+  if (!updated(row) && !groundedNumbers(v.summary + ' ' + v.background, row.text)) return fail('units')
   if (v.viewLeft) {
     const { left, right } = row.views
     if (
@@ -86,8 +76,9 @@ export function screen(row, v, fail = () => null) {
       editorialNoise.test([v.issue, v.viewLeft, v.viewRight].join(' ')) ||
       !complete(v.viewLeft, 1, 2) ||
       !complete(v.viewRight, 1, 2) ||
-      !groundedNumbers(v.viewLeft, left.text) ||
-      !groundedNumbers(v.viewRight, right.text) ||
+      (updated(row) && hasRelative(v.issue + ' ' + v.viewLeft + ' ' + v.viewRight)) ||
+      !groundedNumbers(v.viewLeft, datedText(left.text, left.dates)) ||
+      !groundedNumbers(v.viewRight, datedText(right.text, right.dates)) ||
       !groundedNumbers(v.issue, left.text + ' ' + right.text)
     )
       return plain(v)
@@ -98,7 +89,15 @@ export function screen(row, v, fail = () => null) {
 export function reviewed(row, v, verdict, fail = () => null) {
   for (const field of ['facts', 'people', 'numbers', 'context', 'readable']) {
     if (typeof verdict?.[field] !== 'boolean') return fail('verdict')
-    if (!verdict[field]) return fail(field)
+    if (!verdict[field]) return fail(field, verdict.fix)
+  }
+  if (updated(row)) {
+    if (verdict.aligned !== true) return fail('coverage', verdict.fix)
+    if (verdict.neutral !== true) return fail('headline', verdict.fix)
+    const missing = missingEvidence(row, v, verdict, anchored)
+    if (missing.length) return fail('evidence', missing)
+    if (!Array.isArray(verdict.fix)) return fail('verdict')
+    if (verdict.fix.length) return fail('facts', verdict.fix)
   }
   if (!anchored(verdict.quote, row.text || row.mainText)) return fail('quote')
   if (!Number.isInteger(verdict.score) || verdict.score < 4 || verdict.score > 5) return fail('score')
@@ -106,6 +105,10 @@ export function reviewed(row, v, verdict, fail = () => null) {
     v.viewLeft &&
     !(
       verdict.contrast === true &&
+      (!updated(row) ||
+        (verdict.sameEvent === true &&
+          verdict.reportingDifference === true &&
+          verdict.speakerOnly === false)) &&
       anchored(verdict.leftQuote, row.views.left.text) &&
       anchored(verdict.rightQuote, row.views.right.text) &&
       verdict.leftQuote !== verdict.rightQuote
@@ -123,6 +126,10 @@ context는 모든 배경과 해석의 근거가 있고 추정과 사실을 구�
 비교가 있을 때만 contrast를 평가합니다. 왼쪽과 오른쪽 각각의 본문에 명시된 실질적인 차이일 때만 true입니다. 취재원의 주장을 매체 입장으로 돌리거나 매체 성향으로 추정하면 false입니다. 이 경우 비교만 제외하고 나머지를 평가하세요.
 score는 1~5 정수입니다. 사실 오류는 1, 근거 부족은 2, 핵심 누락이나 중복은 3, 정확하고 명료하면 4, 배경과 영향까지 탁월하면 5입니다.
 quote는 핵심 증거를 text 또는 mainText에서 12~45자로 그대로 발췌합니다. 비교의 leftQuote와 rightQuote도 각 해당 본문에서 똑같이 발췌합니다.
-출력은 오직 JSON 객체 {"항목key":{"facts":true,"people":true,"numbers":true,"context":true,"readable":true,"score":4,"quote":"...","contrast":false,"leftQuote":"","rightQuote":""}} 형식입니다.
+aligned는 원제목의 핵심 사건·인물·질문과 수치에 답하고 새 headline과 첫 문장이 같은 사실을 전할 때만 true입니다. 원제목의 과장·반올림은 본문으로 바로잡으세요. neutral은 제목과 내용이 중립적이고 칼럼·의혹·전망·인용 주체가 구분될 때만 true입니다. 해설은 제목과 한 줄 요약을 같은 방식으로 검사합니다.
+summary와 background 및 headline은 text만 근거로 삼으세요. views 속 다른 기사의 정보가 섞이면 context=false입니다. 해설은 문장마다 mainText 또는 otherText 중 한 곳에서 확인하세요. 날짜 변환은 해당 원문의 dates 또는 otherDates만 인정합니다. 사건 발생일과 발표일, 조사 응답자와 회사 수, 전체와 사례의 범위가 달라지면 탈락입니다. 어려운 전문용어나 약칭은 풀이하거나 쉬운 말로 전한 경우에만 readable=true입니다.
+각 초안의 units에 명시한 키를 빠짐없이 evidence에 담으세요. 근거는 해당 문장의 핵심 주장을 실제 뒷받침하는 원문 연속 구절로 공백 제외 최소 8자, 가급적 12~50자입니다. 문장에 나온 날짜와 수치는 모두 근거 안에 포함해야 합니다. 필요하면 evidence 안의 quote에 같은 본문의 구절을 최대 3개까지 문자열 배열로 넣으세요. 근거가 없거나 수정해야 하는 문장은 fix에 정확한 키를 넣고 해당 검사도 false로 하세요. 문제 없으면 fix는 빈 배열입니다.
+비교는 같은 사건(sameEvent)에서 보도 관점 자체에 차이(reportingDifference)가 있어야 합니다. 인용된 두 사람의 주장만 다른 경우 speakerOnly=true입니다. 단순 발언 차이는 탈락시켜도 본문은 별개로 평가합니다.
+출력은 오직 JSON 객체 {"항목key":{"aligned":true,"neutral":true,"fix":[],"sameEvent":false,"reportingDifference":false,"speakerOnly":false,"evidence":{"summary.0":{"source":"text","quote":"실제 원문에서 발췌한 근거"}},"facts":true,"people":true,"numbers":true,"context":true,"readable":true,"score":4,"quote":"핵심 원문 구절","contrast":false,"leftQuote":"","rightQuote":""}} 형식입니다.
 ${JSON.stringify(batch)}`
 }

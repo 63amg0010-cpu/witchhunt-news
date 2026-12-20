@@ -1,3 +1,4 @@
+import { dateMap } from './lib-dates.mjs'
 import { similarTitle, uniqueIssues } from '../shared/topics.mjs'
 // =====================================================================
 // 이슈 해설 대상 고르기 + 자료 수집 → _issue_in.json
@@ -65,6 +66,9 @@ for (const e of picked) {
     e.articles.find((a) => a.url !== url)
   const otherText = other ? await articleBody(other.url, e.id) : ''
   out.push({
+    editorialVersion: 3,
+    dates: primary.dates,
+    otherDates: dateMap(otherText, other?.publishedAt),
     eventId: e.id,
     sourceUrl: url,
     sourceTitle,

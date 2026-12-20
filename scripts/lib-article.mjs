@@ -1,3 +1,4 @@
+import { fromSource } from './lib-dates.mjs'
 import { fetchRetry, sleep } from './lib-fetch.mjs'
 import { decodeEntities } from './lib-quality.mjs'
 import { sourceKey } from '../shared/feed.mjs'
@@ -129,7 +130,17 @@ export function extractBody(html) {
 export async function primaryBody(ev, get = articleBody) {
   const url = ev._repUrl || ev.imageSourceUrl
   const original = await get(url, ev.id)
-  if (original) return { sourceUrl: url, text: original, sourceTitle: ev.title }
+  if (original) {
+    const article = [...(ev.articles || []), ...(ev.history || [])].find(
+      (a) => sourceKey(a.url) === sourceKey(url),
+    )
+    return {
+      sourceUrl: url,
+      text: original,
+      sourceTitle: article?.title || ev.title,
+      ...fromSource(original, article?.publishedAt),
+    }
+  }
   const seen = new Set([sourceKey(url)])
   for (const article of ev.articles || []) {
     const key = sourceKey(article.url)
@@ -137,7 +148,14 @@ export async function primaryBody(ev, get = articleBody) {
     if (seen.size >= 4) break
     seen.add(key)
     const text = await get(article.url, ev.id)
-    if (text) return { sourceUrl: article.url, text, sourceTitle: article.title, alternate: true }
+    if (text)
+      return {
+        sourceUrl: article.url,
+        text,
+        sourceTitle: article.title,
+        alternate: true,
+        ...fromSource(text, article.publishedAt),
+      }
   }
   return null
 }
@@ -158,7 +176,7 @@ const cache = new Map()
 export async function articleBody(url, id) {
   if (!/^https?:\/\//i.test(url)) return ''
   if (cache.has(url)) return cache.get(url)
-  if(Date.now()>=Number(process.env.WITCHHUNT_STEP_END))return ''
+  if (Date.now() >= Number(process.env.WITCHHUNT_STEP_END)) return ''
   await sleep(250)
   let text = ''
   try {

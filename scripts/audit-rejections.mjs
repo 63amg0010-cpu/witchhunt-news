@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { repo, readJson } from './lib-files.mjs'
 import { parseResults } from './lib-quality.mjs'
+import { patchDraft } from './lib-repair.mjs'
 import { screen, reviewed } from './lib-review.mjs'
 import { labels } from './lib-diagnostics.mjs'
 
@@ -27,10 +28,11 @@ function session(file, start, finish) {
   }
   if (!request || !answer) return
   const review = request.includes('독립적인 한국어 뉴스 데스크 검수')
-  if (!review && !request.includes('뉴스 편집 작업. 도구 사용')) return
+  const patch = request.includes('뉴스 문장 수정. 외부 접근')
+  if (!review && !patch && !request.includes('뉴스 편집 작업. 도구')) return
   const rows = JSON.parse(request.trim().split('\n').at(-1))
   if (!Array.isArray(rows)) return
-  return { review, rows, answer }
+  return { review, patch, rows, answer }
 }
 function audit() {
   const folder = process.argv[2]
@@ -74,8 +76,13 @@ function audit() {
         failures.push(labels[reason])
         return null
       }
-      for (const { review, rows, answer } of sessions) {
-        const match = rows.find((item) => isDeepStrictEqual(review ? item.source : item, row))
+      for (const { review, patch, rows, answer } of sessions) {
+        const match = rows.find((item) => {
+          if (review || patch) return isDeepStrictEqual(item.source, row)
+          const { requiredNumbers, maxChars, summaryCount, importantCount, backgroundCount, ...original } =
+            item
+          return isDeepStrictEqual(original, row)
+        })
         if (!match) continue
         matched++
         if (review) {
@@ -91,7 +98,22 @@ function audit() {
           for (const draft of match.drafts) reviewed(row, draft.copy, verdict?.[draft.key], fail)
         } else {
           try {
-            const draft = parseResults(answer, [row], issues, (_, key) => fail(key)).get(id)
+            let draft
+            if (patch) {
+              const item = JSON.parse(
+                answer
+                  .trim()
+                  .replace(/^```(?:json)?\s*/i, '')
+                  .replace(/\s*```$/, ''),
+              )[id]
+              if (!item) fail('missing')
+              else if (item.skip)
+                fail(['insufficient', 'mismatch', 'uncertain'].includes(item.skip) ? item.skip : 'format')
+              else {
+                draft = patchDraft(row, match, item.patch)
+                if (!draft) fail('patch')
+              }
+            } else draft = parseResults(answer, [row], issues, (_, key) => fail(key)).get(id)
             if (draft) screen(row, draft, fail)
           } catch {
             fail('format')

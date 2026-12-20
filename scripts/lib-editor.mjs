@@ -1,8 +1,10 @@
+import { updated, evidenceUnits } from './lib-copy.mjs'
+import { patchPrompt, patchDraft, repairPlan } from './lib-repair.mjs'
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { randomInt } from 'node:crypto'
 import { data, readJson, saveJson } from './lib-files.mjs'
-import { parseResults } from './lib-quality.mjs'
+import { parseResults, editorialNoise } from './lib-quality.mjs'
 import { reviewed, reviewPrompt, screen } from './lib-review.mjs'
 
 export const original = 'gpt-6.1-sol',
@@ -11,9 +13,18 @@ export const original = 'gpt-6.1-sol',
 export const models = [original, candidate, fallback]
 const idOf = (r) => r.eventId || r.id
 const unavailable = new Set(['ai_missing', 'ai_login', 'ai_quota'])
-function drafts(response, rows, issues, failures = new Map()) {
+function drafts(response, rows, issues, failures = new Map(), plans = new Map()) {
   try {
-    return parseResults(response.raw, rows, issues, (id, reason) => failures.set(id, reason))
+    return parseResults(response.raw, rows, issues, (id, reason, copy) => {
+      failures.set(id, reason)
+      if (reason === 'noise' && copy && updated(rows.find((row) => idOf(row) === id))) {
+        const keys = Object.entries(evidenceUnits(copy))
+          .filter(([, line]) => editorialNoise.test(line))
+          .map(([key]) => key)
+        const plan = repairPlan(copy, keys, reason)
+        if (plan) plans.set(id, plan)
+      }
+    })
   } catch {
     for (const row of rows) failures.set(idOf(row), 'format')
     return new Map()
@@ -34,9 +45,40 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
   report.rejected = 0
   report.viewsDropped = 0
   report.screenedOut = 0
-  return async function edit(rows, issues, timeout, feedback) {
+  return async function edit(rows, issues, timeout, feedback, repairs = new Map()) {
+    const patching = rows.every((r) => repairs.has(idOf(r)))
+    const plans = new Map()
+    function parse(response, errors = new Map()) {
+      if (!patching) return drafts(response, rows, issues, errors, plans)
+      const found = new Map()
+      let answer
+      try {
+        answer = JSON.parse(
+          response.raw
+            .trim()
+            .replace(/^```(?:json)?\s*/i, '')
+            .replace(/\s*```$/, ''),
+        )
+      } catch {}
+      for (const row of rows) {
+        const id = idOf(row),
+          item = answer?.[id]
+        if (item?.skip) {
+          errors.set(id, ['mismatch', 'insufficient', 'uncertain'].includes(item.skip) ? item.skip : 'format')
+          continue
+        }
+        const v = patchDraft(row, repairs.get(id), item?.patch)
+        if (v) found.set(id, v)
+        else errors.set(id, item ? 'patch' : 'missing')
+      }
+      return found
+    }
     const failures = new Map()
-    const rejected = (row) => (reason) => {
+    const rejected = (row, copy) => (reason, locations, details) => {
+      if (updated(row) && Array.isArray(locations)) {
+        const plan = repairPlan(copy, locations, reason, details)
+        if (plan) plans.set(idOf(row), plan)
+      }
       failures.set(idOf(row), reason)
       return null
     }
@@ -47,12 +89,12 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
       report.aiCalls++
       return call(input, model, Math.min(left, issues ? 240000 : 155000))
     }
-    const input = writePrompt(rows, issues, feedback)
+    const input = patching ? patchPrompt(rows, repairs) : writePrompt(rows, issues, feedback)
     let main = await request(active, input)
     if (main.reason === 'ai_model' && !main.raw) {
       for (const other of [fallback, original, candidate].filter((m) => m !== active)) {
         const attempt = await request(other, input)
-        if (attempt.raw && drafts(attempt, rows, issues).size) {
+        if (attempt.raw && parse(attempt).size) {
           active = other
           report.model = active
           previous = { ...previous, active }
@@ -63,11 +105,12 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
       }
     }
     if (!main.raw) return main
-    const baseline = drafts(main, rows, issues, failures)
+    const baseline = parse(main, failures)
     const comparisonModel = active === candidate ? fallback : candidate
     let versus = null
     if (
       compare &&
+      !patching &&
       !issues &&
       baseline.size &&
       (report.limitMinutes ?? 65) >= 50 &&
@@ -96,7 +139,7 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
       if (versus?.size) choices.push({ v: versus.get(id), newer: true })
       if (randomInt(2)) choices.reverse()
       for (const choice of choices) {
-        const v = screen(row, choice.v, rejected(row))
+        const v = screen(row, choice.v, rejected(row, choice.v))
         if (!v) {
           report.screenedOut++
           continue
@@ -105,12 +148,14 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
         options.push({ row, v, key: 'k' + options.length, newer: choice.newer })
       }
     }
-    if (!options.length) return { raw: '', reason: 'ai_quality', failures }
+    if (!options.length) return { raw: '', reason: 'ai_quality', failures, plans }
     // 원문은 기사마다 한 번만 전송한다.
     const packed = rows
       .map((row) => ({
         source: row,
-        drafts: options.filter((x) => x.row === row).map((x) => ({ key: x.key, copy: x.v })),
+        drafts: options
+          .filter((x) => x.row === row)
+          .map((x) => ({ key: x.key, copy: x.v, ...(updated(row) ? { units: evidenceUnits(x.v) } : {}) })),
       }))
       .filter((x) => x.drafts.length)
     const verdict = await request(active, reviewPrompt(packed))
@@ -132,7 +177,7 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
       const problem =
         unavailable.has(verdict.reason) || verdict.reason === 'ai_timeout' ? verdict.reason : 'verdict'
       for (const { row } of options) failures.set(idOf(row), problem)
-      return { failures, raw: '', reason: problem === 'verdict' ? 'review_failed' : problem }
+      return { failures, plans, raw: '', reason: problem === 'verdict' ? 'review_failed' : problem }
     }
     const selected = new Map()
     for (const row of rows) {
@@ -141,7 +186,7 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
       const variants = options.filter((x) => x.row === row)
       for (const { key, v, newer } of variants) {
         report.reviewed++
-        const approved = reviewed(row, v, checks[key], rejected(row))
+        const approved = reviewed(row, v, checks[key], rejected(row, v))
         if (!approved) {
           report.rejected++
           continue
@@ -166,6 +211,7 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
     if (versus !== null) saveJson(historyPath, { active, candidate, at: now, comparison: report.comparison })
     return {
       failures,
+      plans,
       raw: JSON.stringify(issues ? [...selected.values()] : Object.fromEntries(selected)),
       reason: 'ai_quality',
     }

@@ -1,0 +1,87 @@
+// 수집 시각이나 다른 매체의 날짜는 기준일로 쓰지 않는다.
+const dayOffsets = { 그제: -2, 그저께: -2, 어제: -1, 오늘: 0, 내일: 1, 모레: 2 }
+const monthOffsets = { 지난달: -1, 이번달: 0, 다음달: 1 }
+const yearOffsets = { 지난해: -1, 작년: -1, 올해: 0, 내년: 1 }
+const relative =
+  /(?<![가-힣])(?:내일모레|그저께|그제|어제|오늘|내일|모레|지난해|작년|올해|내년|(?:지난|이번|다음)\s*달)(?!모레|신문|날|해)/g
+export const hasRelative = (text) =>
+  !!text.match(relative) || /(?:이번|다음|지난)\s*주(?!택|식|요)/.test(text)
+export function dateMap(text = '', publishedAt) {
+  const ms = Date.parse(publishedAt)
+  if (!Number.isFinite(ms) || !/(?:Z|[+-]\d\d:\d\d)$/.test(publishedAt) || /현지\s*(?:시간|시각)/.test(text))
+    return {}
+  const base = new Date(ms + 9 * 3600000)
+  const result = {}
+  // 직접 인용문에서의 상대 날짜는 발언 날짜가 달라질 수 있다.
+  const unquoted = text.replace(/“[^”]*”|"[^"]*"|‘[^’]*’/g, '')
+  for (const word of unquoted.match(relative) || []) {
+    const k = word.replace(/\s/g, '')
+    if (k === '내일모레') continue
+    const d = new Date(base)
+    if (k in dayOffsets) d.setUTCDate(d.getUTCDate() + dayOffsets[k])
+    else if (k in monthOffsets) d.setUTCMonth(d.getUTCMonth() + monthOffsets[k], 1)
+    const y = d.getUTCFullYear(),
+      m = d.getUTCMonth() + 1
+    result[k] =
+      k in yearOffsets
+        ? y + yearOffsets[k] + '년'
+        : y + '년 ' + m + '월' + (k in dayOffsets ? ' ' + d.getUTCDate() + '일' : '')
+  }
+  return result
+}
+// 날짜 중간의 마침표를 문장 경계로 세지 않는다.
+export function formatDates(text) {
+  return text.replace(
+    /(?<!\d)(\d{4})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})(?!\d)(?:\s*일)?/g,
+    (_, year, month, day) => year + '년 ' + Number(month) + '월 ' + Number(day) + '일',
+  )
+}
+export function resolveDates(text, dates = {}) {
+  return text.replace(relative, (match) => dates[match.replace(/\s/g, '')] || match)
+}
+
+// 연·월·일을 한 묶음으로 비교해 서로 다른 날짜를 조합하는 오류를 막는다.
+function tokens(text, source = false) {
+  const values = []
+  let normalized = text.normalize('NFKC').replace(/(\d),(?=\d{3}(?:\D|$))/g, '$1')
+  normalized = formatDates(normalized)
+  const short = /(?<!\d)(?:(\d{4})\s*년\s*(\d{1,2})\s*월|(\d{1,2})\s*월\s*(\d{1,2})\s*일)/g
+  function add(y, m, d) {
+    const date = new Date(Date.UTC(y || 2000, m - 1, d || 1))
+    if (m < 1 || m > 12 || d < 0 || date.getUTCMonth() !== m - 1 || date.getUTCDate() !== (d || 1)) {
+      if (!source) values.push('invalid')
+      return ' '
+    }
+    const ym = y + '년' + m + '월',
+      md = m + '월' + d + '일'
+    values.push(y && d ? ym + d + '일' : y ? ym : md)
+    if (source) {
+      values.push(m + '월')
+      if (y) values.push(y + '년', ym)
+      if (d) values.push(d + '일', md)
+    }
+    return ' '
+  }
+  normalized = normalized
+    .replace(/(?<!\d)(\d{4})\s*년\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일/g, (_, y, m, d) => add(+y, +m, +d || -1))
+
+    .replace(short, (_, y, m, month, d) => add(+y || 0, +(m || month), d === undefined ? 0 : +d || -1))
+    .replace(/(\d)\s+(?=[%가-힣])/g, '$1')
+    .replace(/(억|만|조)\s+(?=원|달러)/g, '$1')
+  const rest =
+    normalized.match(
+      /[-+]?\d+(?:\.\d+)?(?:%포인트|%p|%|조원|억원|만원|억달러|만달러|달러|원|조|억|만|명|건|년|월|일|회|위|배|대|점|개월|개|시간|시|분기|분|초|km|kg|가구|척|거래일|주|곳|세|차)?/gi,
+    ) || []
+  return values.concat(rest.map((s) => s.replace(/^0+(?=\d+[월일]$)/, '')))
+}
+export function groundedNumbers(copy, source) {
+  const known = new Set(tokens(source, true))
+  return tokens(copy).every((t) => known.has(t))
+}
+export function datedText(text, dates = {}) {
+  const normalized = resolveDates(text, dates)
+  return normalized === text ? text : text + ' ; ' + normalized
+}
+export function fromSource(text, publishedAt) {
+  return { publishedAt, dates: dateMap(text, publishedAt) }
+}

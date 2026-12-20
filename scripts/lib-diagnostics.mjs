@@ -1,5 +1,15 @@
 // 원문·응답·ID는 전송하지 않는다. 정해진 원인별 최종 미완료 건수만 공개한다.
 export const labels = Object.freeze({
+  insufficient: '원문 근거 부족으로 명시적 보류',
+  mismatch: '사건 불일치로 명시적 보류',
+  uncertain: '사실 확인이 어려워 명시적 보류',
+  headline: '제목 편향 또는 핵심 내용 불일치',
+  coverage: '제목의 핵심 사실·수치 누락',
+  evidence: '문장별 원문 근거 미확인',
+  length: '원문 대비 과도한 길이',
+  jargon: '전문용어 설명 부족',
+  patch: '지정 문장 수정 형식 오류',
+  date: '날짜 근거 불일치',
   missing: '응답에서 항목 누락 또는 ID 불일치',
   format: '응답 형식 오류',
   fields: '필수 항목 또는 내용 형식 오류',

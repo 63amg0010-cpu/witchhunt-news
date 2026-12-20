@@ -1,3 +1,5 @@
+import { resolveDates, formatDates } from './lib-dates.mjs'
+import { updated } from './lib-copy.mjs'
 // 생성 직후와 배포 직전에 동일한 기준을 쓴다.
 const categories = new Set(['정치', '경제', '사회', '국제', '주식', '크립토', '예측시장'])
 export function decodeEntities(text) {
@@ -40,6 +42,10 @@ export function isPublishable(ev) {
 }
 export function validateResult(row, value, fail = () => null) {
   if (value === undefined) return fail('missing')
+  if (value && Object.hasOwn(value, 'skip'))
+    return fail(['insufficient', 'mismatch', 'uncertain'].includes(value.skip) ? value.skip : 'format')
+  const prepared = (v, dates = row.eventId && row.otherText ? {} : row.dates) =>
+    updated(row) ? formatDates(resolveDates(clean(v), dates)) : clean(v)
   if (!value || typeof value !== 'object' || Array.isArray(value)) return fail('fields')
   const category = value.category ?? row.category
   if (!categories.has(category)) return fail('fields')
@@ -47,7 +53,7 @@ export function validateResult(row, value, fail = () => null) {
     if (row.eventId !== value.eventId || !row.mainText) return fail('fields')
     const issue = { eventId: row.eventId, category: row.category }
     for (const key of ['title', 'oneLine', 'whatHappened', 'meaning', 'impact', 'watch']) {
-      issue[key] = clean(value[key])
+      issue[key] = prepared(value[key])
       if (!korean(issue[key])) return fail('fields')
     }
     for (const [key, a, b] of [
@@ -56,18 +62,19 @@ export function validateResult(row, value, fail = () => null) {
     ]) {
       const list = value[key] ?? (key === 'terms' ? [] : null)
       if (!Array.isArray(list) || (key === 'terms' ? list.length > 3 : !list.length)) return fail(key)
-      issue[key] = list.map((x) => ({ [a]: clean(x?.[a]), [b]: clean(x?.[b]) }))
+      issue[key] = list.map((x) => ({ [a]: prepared(x?.[a]), [b]: prepared(x?.[b]) }))
       if (issue[key].some((x) => !x[a] || !korean(x[b]))) return fail(key)
     }
     return issue
   }
   const result = {
-    summary: clean(value.summary),
-    background: clean(value.background),
+    summary: prepared(value.summary),
+    background: prepared(value.background),
     importance: value.importance,
     category,
   }
-  if (editorialNoise.test(result.summary + ' ' + result.background)) return fail('noise')
+  if (updated(row)) result.headline = prepared(value.headline)
+  if (editorialNoise.test(result.summary + ' ' + result.background)) return fail('noise', result)
   if (summaryBroken(result)) return fail('summary')
   if (summaryBroken({ summary: result.background })) return fail('background')
   if (result.background === result.summary) return fail('repeat')
@@ -78,8 +85,8 @@ export function validateResult(row, value, fail = () => null) {
     korean(clean(value.viewLeft)) &&
     korean(clean(value.viewRight))
   ) {
-    result.viewLeft = clean(value.viewLeft)
-    result.viewRight = clean(value.viewRight)
+    result.viewLeft = prepared(value.viewLeft, row.views.left.dates || {})
+    result.viewRight = prepared(value.viewRight, row.views.right.dates || {})
     if (korean(clean(value.issue))) result.issue = clean(value.issue)
   }
   return result
@@ -97,9 +104,13 @@ export function parseResults(raw, rows, issues, onFailure = () => {}) {
   const accepted = new Map()
   for (const row of rows) {
     const id = issues ? row.eventId : row.id
+    if (issues && parsed.filter((x) => x?.eventId === id).length > 1) {
+      onFailure(id, 'format')
+      continue
+    }
     const value = issues ? parsed.find((x) => x?.eventId === id) : parsed[id]
-    const result = validateResult(row, value, (reason) => {
-      onFailure(id, reason)
+    const result = validateResult(row, value, (reason, copy) => {
+      onFailure(id, reason, copy)
       return null
     })
     if (result) accepted.set(id, result)

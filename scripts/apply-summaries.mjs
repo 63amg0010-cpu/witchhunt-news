@@ -22,7 +22,11 @@ for (const ev of feed.events) {
   ev.summarySourceUrl = row.sourceUrl
   if (process.env.WITCHHUNT_WORK && accepted(row, v)) ev.reviewVersion = 2
   else delete ev.reviewVersion
-  const { viewLeft, viewRight, issue, ...fields } = v
+  const { viewLeft, viewRight, issue, headline, ...fields } = v
+  if (headline && row.editorialVersion === 3 && accepted(row, v)) {
+    ev.title = headline
+    ev.editorialVersion = 3
+  }
   Object.assign(ev, fields, { summarizedAt: now })
   delete ev.publicTake
   if (ev.category === '예측시장' && !isPrediction(ev.title, ev.summary)) ev.category = '사회'

@@ -217,7 +217,7 @@ test(
 
      return Response.json(JSON.parse(readFileSync(process.env.APP+'/public'+u.pathname)))
    }
-   return new Response('<article>'+'국회 교육위원회는 교원 보호 대책을 논의했다. '.repeat(10)+'</article>')
+   return new Response('<article>'+'국회 교육위원회는 교원 보호 대책을 논의했다. 폭언 피해가 이어지자 교사들이 지원을 요청했다. '.repeat(5)+'</article>')
  }
  `,
     )
@@ -228,8 +228,8 @@ test(
  if(process.argv.includes('--version')){console.log('codex-cli 0.160.0');process.exit(0)}
  const rows=JSON.parse(fs.readFileSync(0,'utf8').trim().split('\\n').at(-1))
  if(process.env.MODE==='login'){console.error('401 Unauthorized never-export-me');process.exit(1)}
- const draft={...${JSON.stringify(summary)},summary:'국회 교육위원회가 교원 보호법을 논의했다. 교사들이 지원을 요청했다.',background:'폭언 피해가 이어졌다. 교사들은 법 개정을 요구해 왔다.'}
- const answer=rows[0].drafts?rows.flatMap(r=>r.drafts.map(d=>[d.key,{facts:true,people:true,numbers:true,context:true,readable:true,score:4,quote:r.source.text.slice(0,23)}])):rows.map(r=>[r.id,draft])
+ const draft={...${JSON.stringify(summary)},headline:'국회 교육위원회, 교원 보호 대책 논의', summary:'국회 교육위원회는 교원 보호 대책을 논의했다.',background:'폭언 피해가 이어지자 교사들이 지원을 요청했다.'}
+ const answer=rows[0].drafts?rows.flatMap(r=>r.drafts.map(d=>[d.key,{facts:true,people:true,numbers:true,context:true,readable:true,score:4,quote:r.source.text.slice(0,23),aligned:true,neutral:true,fix:[],evidence:Object.fromEntries(Object.keys(d.units).map(key=>[key,{source:'text',quote:key.startsWith('background')?draft.background:draft.summary}]))}])):rows.map(r=>[r.id,draft])
  fs.writeFileSync('answer.json',JSON.stringify(Object.fromEntries(answer)))
  `,
       { mode: 0o755 },
@@ -279,6 +279,9 @@ test(
     assert.equal(success.comparison.ties, 1)
     assert.equal(success.daily.runs, 2)
     assert.equal(success.reviewed, 2)
+    const edited = readJson(join(dir, 'public/feed.json')).events.find((r) => r.editorialVersion === 3)
+    assert.equal(edited.title, '국회 교육위원회, 교원 보호 대책 논의')
+    assert.equal(edited.articles[0].title, '국회 교육위원회 교원 보호 대책 논의')
     assert.equal(success.codexVersion, undefined)
     assert.equal(success.nodeVersion, undefined)
     assert.equal(readJson(join(dir, '.pipeline/status.json')).nodeVersion, process.version)

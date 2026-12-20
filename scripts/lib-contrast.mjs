@@ -1,15 +1,39 @@
-// =====================================================================
-// '진영별 논조 비교'에 쓸 두 기사를 고른다.
-// 규칙: 그 사건을 실제로 보도한 진보·보수 매체의 대표기사만 고른다.
-//   (중도 매체는 어느 쪽에도 포함하지 않으며, 한쪽이라도 없으면 비교하지 않는다.)
-// ⚠️ 화면(src/screens/DetailScreen.tsx의 pickContrast)과 반드시 같은 규칙이어야
-//    논조 문장과 '근거 기사 링크'가 어긋나지 않는다.
-// =====================================================================
+import { differentOutcome } from '../shared/topics.mjs'
+import { sourceKey } from '../shared/feed.mjs'
+
+// 서로 다른 취재원을 다룬 기사가 섞일 때 첫 번째 매체끼리 임의로 짝짓지 않는다.
+const parts = (s) => {
+  const t = (s || '')
+    .toLowerCase()
+    .replace(/\[[^\]]{0,12}\]/g, '')
+    .replace(/[^가-힣a-z0-9]/g, '')
+  return new Set(Array.from({ length: Math.max(0, t.length - 1) }, (_, i) => t.slice(i, i + 2)))
+}
+function score(a, b) {
+  if (!a || !b || differentOutcome(a, b)) return 0
+  const x = parts(a),
+    y = parts(b)
+  const common = [...x].filter((t) => y.has(t)).length
+  return common >= 4 ? common / Math.min(x.size, y.size) : 0
+}
 export function pickContrast(event) {
-  const repByLean = {}
-  for (const a of event.articles || []) {
-    if ((a.lean === 'prog' || a.lean === 'cons') && !repByLean[a.lean]) repByLean[a.lean] = a
+  const candidates = (event.articles || []).filter((a) => sourceKey(a.url) && a.outlet)
+  let best = 0,
+    pair = {}
+  for (const left of candidates.filter((a) => a.lean === 'prog')) {
+    const x = score(event.title, left.title)
+    if (x < 0.23) continue
+    for (const right of candidates.filter((a) => a.lean === 'cons')) {
+      if (left.outlet === right.outlet || sourceKey(left.url) === sourceKey(right.url)) continue
+      if (Math.abs(Date.parse(left.publishedAt) - Date.parse(right.publishedAt)) > 36 * 3600000) continue
+      const y = score(event.title, right.title),
+        z = score(left.title, right.title)
+      if (y < 0.23 || z < 0.28) continue
+      if (x + y + 2 * z > best) {
+        best = x + y + 2 * z
+        pair = { left, right }
+      }
+    }
   }
-  if (!repByLean.prog || !repByLean.cons) return {} // 진보·보수 중 한쪽이라도 없으면 비교 불가
-  return { left: repByLean.prog, right: repByLean.cons }
+  return pair
 }
