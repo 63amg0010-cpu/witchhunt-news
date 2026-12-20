@@ -46,10 +46,12 @@
 | `powershell.exe -NoProfile -File .\scripts\manage.ps1 -Mode Verify` | 로그인과 읽기 전용 응답, 가상 기사 한 건의 요약과 파일 저장을 시험합니다. |
 | `powershell.exe -NoProfile -File .\scripts\manage.ps1 -Mode Update` | 새 버전을 별도 폴더에 설치합니다. 검증이 끝나면 뉴스 작업에서만 선택합니다. |
 | `powershell.exe -NoProfile -File .\scripts\manage.ps1 -Mode Rollback` | 앞서 사용한 버전을 다시 검증한 뒤 복귀합니다. |
-| `powershell.exe -NoProfile -File .\scripts\manage.ps1 -Mode Inspect` | CLI가 운영 프로젝트와 팀을 올바르게 찾는지 확인합니다. 배포하지 않습니다. |
+| `powershell.exe -NoProfile -File .\scripts\manage.ps1 -Mode Inspect` | 예약 작업의 Windows 계정 일치 여부, Vercel 로그인, 운영 프로젝트와 팀 접근을 순서대로 확인합니다. 배포하지 않습니다. |
 | `powershell.exe -NoProfile -File .\scripts\manage.ps1 -Mode RetryDeploy` | 실패 표시가 있는 최신 검증본만 대상으로 배포를 재확인합니다. 수집이나 AI 호출은 하지 않습니다. |
 | `node scripts/monitor.mjs` | 직전 예약 회차 기록과 운영 파일을 대조합니다. 점검만 하며 알림 전송은 외부 감시자가 담당합니다. |
 
+- Verify와 Inspect는 예약 작업과 같은 Windows 사용자로 실행합니다. Verify는 정기 실행과 같은 기본 Node.js에서 먼저 시험합니다. 한글 경로에 있는 임시 폴더는 비동기 방식으로 정리하고, 정기 실행에 사용한 Node.js 버전은 노트북의 `.pipeline/status.json`에만 기록합니다.
+- Inspect가 Windows 계정 불일치를 알리면 예약 사용자로 다시 점검합니다. Vercel 로그인 확인이 실패하면 그 사용자로 PowerShell에서 `npx --yes vercel@69.6.0 login`을 실행해 직접 로그인한 뒤 Inspect를 다시 실행합니다. 로그인 확인이 성공하고 프로젝트 접근만 실패하면 계정의 팀 권한과 프로젝트 연결을 확인합니다. 계정 정보와 인증 코드를 채팅에 복사하지 않습니다.
 - 새 버전은 매일 첫 실행 때 확인합니다. 조회 오류는 뉴스 갱신을 막지 않습니다. 설치와 복귀는 관리 명령으로만 진행합니다. 두 명령의 검증과 Verify는 실제 Codex 사용량이 발생할 수 있습니다. 전역 설치, 계정, 권한과 다른 작업은 변경하지 않습니다.
 - 75분 예약에서는 내부 상한 65분을 사용합니다. 조회에 실패하거나 예약이 기존 40분이면 내부 상한은 35분입니다. 이 경우 모델 비교를 미루고, 남은 시간이 부족하면 해설을 미뤄 뉴스 전달과 상태 기록을 우선합니다.
 - 운영 프로젝트와 팀이 일치하고 실제 운영 사이트보다 오래된 자료가 아닐 때만 배포합니다. 인증 실패 시 자동 재로그인은 하지 않습니다. 네트워크 오류는 배포가 시작됐다는 증거가 없을 때만 한 번 재시도합니다. 배포 후에는 뉴스와 해설의 전체 내용을 비교합니다.

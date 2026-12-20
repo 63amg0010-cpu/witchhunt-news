@@ -1,6 +1,7 @@
 import { editingBy } from './lib-budget.mjs'
 import { runCodex } from './lib-codex.mjs'
-import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, existsSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { isDeepStrictEqual } from 'node:util'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -84,7 +85,7 @@ export async function callCodex(input, model, timeout, cli) {
     if (e.code === 'ENOENT' || e.message === 'ai_missing') return { raw: '', reason: 'ai_missing' }
     throw e
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
+    await rm(dir, { recursive: true, force: true, maxRetries: 3 })
   }
 }
 

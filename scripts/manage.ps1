@@ -13,6 +13,21 @@ New-Item -ItemType Directory -Force -Path $state | Out-Null
 $tasks = @(Get-ScheduledTask -TaskName 'WitchHunt뉴스갱신')
 if ($tasks.Count -ne 1) { throw '동일한 이름의 작업이 없거나 여러 개입니다.' }
 $task = $tasks[0]
+if ($Mode -in @('Inspect','Verify','Update','Rollback','RetryDeploy')) {
+  # 사용자별로 로그인 상태가 다르므로 예약 계정과 같은 환경에서만 확인한다.
+  $principal = $task.Principal.UserId
+  try {
+    if ($principal -match '^S-1-') {
+      $taskSid = [System.Security.Principal.SecurityIdentifier]::new($principal)
+    } else {
+      $taskSid = [System.Security.Principal.NTAccount]::new($principal).Translate([System.Security.Principal.SecurityIdentifier])
+    }
+  } catch { throw '예약 작업의 Windows 계정을 확인하지 못했습니다. 계정 변경 없이 확인하세요.' }
+  if ($taskSid.Value -ne [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value) {
+    throw '예약 작업과 Windows 계정이 다릅니다. 예약 작업과 같은 사용자로 점검하세요.'
+  }
+  Write-Output '예약 작업과 Windows 계정 일치'
+}
 $action = @($task.Actions)
 $scriptFile = Join-Path $PSScriptRoot 'run-pipeline.ps1'
 if ($action.Count -ne 1 -or $action[0].Arguments -notlike '*run-pipeline.ps1*') {

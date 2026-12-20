@@ -1,8 +1,9 @@
-import { inspect, retryDeployment, git } from './lib-publish.mjs'
+import { diagnoseAccess, retryDeployment, git } from './lib-publish.mjs'
 import { recordRecovery, reasonFor, reasons as failureText } from './lib-status.mjs'
 // 반드시 같은 작업 잠금을 쓰는 manage.ps1에서 실행한다.
 import { join } from 'node:path'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { activeCLI, activate, checkUpdate, installCandidate, runCodex } from './lib-codex.mjs'
 import { callCodex, codexVersion } from './lib-ai.mjs'
 import { original } from './lib-editor.mjs'
@@ -44,7 +45,7 @@ async function verify(name, expected) {
     saveJson(path, valid)
     if (readJson(path).summary !== valid.summary) throw Error('sample')
   } finally {
-    rmSync(dir, { force: true, recursive: true })
+    await rm(dir, { recursive: true, force: true, maxRetries: 3 })
   }
   console.log('버전, 로그인, 읽기 전용 응답, 샘플 요약 저장 확인', detected)
 }
@@ -64,9 +65,10 @@ const reasons = {
 try {
   if (process.env.WITCHHUNT_MAINTENANCE !== 'locked') throw Error('lock')
   const mode = process.argv[2]
+  console.log('뉴스 작업 Node.js', process.version)
   if (mode === 'inspect' || mode === 'retrydeploy') {
     if (mode === 'inspect') {
-      await inspect()
+      await diagnoseAccess()
       console.log('Vercel 운영 프로젝트 접근 확인')
     } else {
       const recovered = await retryDeployment()
@@ -101,9 +103,6 @@ try {
     }
   } else throw Error('mode')
 } catch (e) {
-  console.error(
-    reasons[e.message] || failureText[reasonFor(e, 'unknown')],
-    '활성 버전은 변경하지 않았습니다.',
-  )
+  console.error(reasons[e.message] || failureText[reasonFor(e, 'unknown')])
   process.exitCode = 1
 }

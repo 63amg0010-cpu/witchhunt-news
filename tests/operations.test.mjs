@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
-import { mkdtempSync, mkdirSync, cpSync, writeFileSync, rmSync, existsSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, cpSync, writeFileSync, readdirSync, existsSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { budget, allowance, minute, orderedMap } from '../scripts/lib-budget.mjs'
@@ -11,8 +12,8 @@ import { readJson, saveJson } from '../scripts/lib-files.mjs'
 import { deploy, deploymentError, liveState } from '../scripts/lib-publish.mjs'
 
 function tmp(t) {
-  const dir = mkdtempSync(join(tmpdir(), 'witch-operations-'))
-  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const dir = mkdtempSync(join(tmpdir(), '뉴스 자동화-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
   return dir
 }
 
@@ -155,5 +156,47 @@ test('격리된 CLI에서 원본 파일 없이 표준 출력으로 복구하고 
     })
     assert.equal(result.status, fail ? 1 : 0, result.stderr)
     assert.doesNotMatch(result.stdout + result.stderr, /다솔시|permissions denied|unexpected log/)
+    assert.deepEqual(
+      readdirSync(join(dir, '.pipeline')).filter((s) => s.startsWith('verify-')),
+      [],
+    )
   }
 })
+
+test(
+  '로그인과 프로젝트 연결 실패를 구분하며 계정 정보를 남기지 않는다',
+  { skip: process.platform === 'win32' },
+  (t) => {
+    const dir = tmp(t)
+    cpSync('scripts', join(dir, 'scripts'), { recursive: true })
+    cpSync('shared', join(dir, 'shared'), { recursive: true })
+    writeFileSync(
+      join(dir, 'npx'),
+      `#!/bin/sh
+test "$3" = whoami || exit 2
+echo private-user
+if [ "$CASE" = login ]; then echo 'No existing credentials' >&2; exit 1; fi
+exit 0
+`,
+      { mode: 0o755 },
+    )
+    for (const mode of ['login', 'project']) {
+      const result = spawnSync(process.execPath, ['scripts/cli-maintenance.mjs', 'inspect'], {
+        cwd: dir,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          PATH: dir + ':' + process.env.PATH,
+          CASE: mode,
+          WITCHHUNT_MAINTENANCE: 'locked',
+          VERCEL_PROJECT_ID: '',
+          VERCEL_ORG_ID: '',
+        },
+      })
+      assert.equal(result.status, 1)
+      assert.match(result.stderr, mode === 'login' ? /로그인 확인 필요/ : /프로젝트 연결 확인 필요/)
+      assert.equal(result.stdout.includes('로그인 확인 완료'), mode === 'project')
+      assert.doesNotMatch(result.stdout + result.stderr, /private-user/)
+    }
+  },
+)

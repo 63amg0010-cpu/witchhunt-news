@@ -153,7 +153,7 @@ test(
   { skip: process.platform === 'win32' },
   (t) => {
     const base = temp(t),
-      dir = join(base, 'app'),
+      dir = join(base, '클로드 뉴스플랫폼'),
       remote = join(base, 'origin.git'),
       bin = join(base, 'bin')
     for (const folder of [dir, bin, join(dir, 'public')]) mkdirSync(folder)
@@ -280,6 +280,8 @@ test(
     assert.equal(success.daily.runs, 2)
     assert.equal(success.reviewed, 2)
     assert.equal(success.codexVersion, undefined)
+    assert.equal(success.nodeVersion, undefined)
+    assert.equal(readJson(join(dir, '.pipeline/status.json')).nodeVersion, process.version)
     assert.equal(readJson(join(dir, '.pipeline/status.json')).codexVersion, '0.160.0')
     assert.ok(readJson(join(dir, 'public/feed.json')).events.every((e) => e.reviewVersion === 2))
     assert.ok(success.summaries >= 1)

@@ -101,6 +101,7 @@ export function record(report) {
     ...status,
     uploaded: false,
     codexVersion: report.codexVersion,
+    nodeVersion: process.version,
   })
   saveJson(join(repo, '.pipeline', 'progress.json'), {
     startedAt: status.startedAt,
@@ -114,6 +115,7 @@ export function record(report) {
     ...status,
     uploaded: true,
     codexVersion: report.codexVersion,
+    nodeVersion: process.version,
   })
 }
 function upload(status) {

@@ -1,6 +1,7 @@
 import { allowance, publishBy, workerStop } from './lib-budget.mjs'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { join, sep } from 'node:path'
 import { tmpdir } from 'node:os'
 import { isDeepStrictEqual } from 'node:util'
@@ -109,6 +110,14 @@ async function vercel(dir, env, args, ms) {
     timeout: allowance(publishBy, ms, 5000),
   })
 }
+// 작업자 계정으로 직접 진단할 때만 로그인 여부를 별도로 확인한다.
+// whoami의 계정 정보는 출력하거나 기록하지 않는다.
+export async function diagnoseAccess() {
+  const result = await vercel(repo, { ...process.env, VERCEL_TELEMETRY_DISABLED: '1' }, ['whoami'], 75000)
+  if (result.code !== 0 || result.expired) throw Error(deploymentError(result))
+  console.log('Vercel 로그인 확인 완료')
+  await inspect()
+}
 export async function inspect(dir = repo) {
   const env = target()
   for (let i = 0; i < 2; i++) {
@@ -191,7 +200,7 @@ export async function deploy(feed, issues) {
         throw Error(failure)
     }
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
+    await rm(dir, { recursive: true, force: true, maxRetries: 3 })
   }
 }
 export async function retryDeployment() {
@@ -204,7 +213,7 @@ export async function retryDeployment() {
   if (saved.expectedGeneratedAt !== feed.generatedAt || (saved.commit && saved.commit !== head))
     throw Error('git_dirty')
   await deploy(feed, issues)
-  rmSync(marker, { force: true })
+  await rm(marker, { force: true })
   return true
 }
 
@@ -244,5 +253,5 @@ export async function publish(
   await deploy(feed, issues)
   report.published = feed.events.length
   report.live = true
-  rmSync(marker, { force: true })
+  await rm(marker, { force: true })
 }
