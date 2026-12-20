@@ -1,3 +1,4 @@
+import StoryContext from './components/StoryContext'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { NewsEvent } from './types'
 import SavedScreen from './screens/SavedScreen'
@@ -199,6 +200,9 @@ export default function App() {
   const id = nav.openEventId ?? (desktop && home ? list[0]?.id : undefined)
   const savedRow = rows.find((row) => row.event.id === id)
   const selectedEvent = savedRow?.event ?? events.find((e) => e.id === id)
+  const context = selectedEvent ? (
+    <StoryContext key={selectedEvent.id} event={selectedEvent} events={events} onOpen={openEvent} />
+  ) : null
   const openArticle = (article: string) => goTo({ ...nav, openEventId: id ?? null, openArticleId: article })
   const toggleSave = (event: NewsEvent) => {
     const row = rows.find((r) => r.event.id === event.id)
@@ -254,6 +258,7 @@ export default function App() {
       <ArticleReader
         key={nav.openArticleId}
         event={selectedEvent}
+        context={context}
         articleId={nav.openArticleId}
         saved={!!savedRow}
         onSave={() => toggleSave(selectedEvent)}
@@ -266,6 +271,7 @@ export default function App() {
       <EventReader
         key={selectedEvent.id}
         event={selectedEvent}
+        context={context}
         onBack={goBack}
         onOpenArticle={openArticle}
         saved={!!savedRow}
@@ -282,6 +288,7 @@ export default function App() {
       <DetailScreen
         key={selectedEvent.id}
         event={selectedEvent}
+        context={context}
         onBack={nav.openEventId ? goBack : undefined}
         onOpenArticle={openArticle}
         saved={!!savedRow}

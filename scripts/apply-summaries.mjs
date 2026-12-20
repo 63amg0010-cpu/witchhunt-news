@@ -19,6 +19,8 @@ for (const ev of feed.events) {
   const row = rows.find((r) => r.id === ev.id)
   const v = results.get(ev.id)
   if (!v || !sourceMatches(row, ev)) continue
+  delete ev.related
+  delete ev.life
   ev.summarySourceUrl = row.sourceUrl
   if (process.env.WITCHHUNT_WORK && accepted(row, v)) ev.reviewVersion = 2
   else delete ev.reviewVersion

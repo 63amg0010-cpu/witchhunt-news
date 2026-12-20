@@ -228,6 +228,8 @@ test(
  if(process.argv.includes('--version')){console.log('codex-cli 0.160.0');process.exit(0)}
  const rows=JSON.parse(fs.readFileSync(0,'utf8').trim().split('\\n').at(-1))
  if(process.env.MODE==='login'){console.error('401 Unauthorized never-export-me');process.exit(1)}
+ if(rows.options){fs.writeFileSync('answer.json',JSON.stringify({c0:{supported:true,safe:true,direct:true}}));process.exit(0)}
+ if(rows[0].fresh){fs.writeFileSync('answer.json',JSON.stringify([{from:1,first:1,kind:'life',topic:'교원 보호',question:'대책이 확정됐나요?',answer:'교육위원회에서 논의한 단계예요.'}]));process.exit(0)}
  const draft={...${JSON.stringify(summary)},headline:'국회 교육위원회, 교원 보호 대책 논의', summary:'국회 교육위원회는 교원 보호 대책을 논의했다.',background:'폭언 피해가 이어지자 교사들이 지원을 요청했다.'}
  const answer=rows[0].drafts?rows.flatMap(r=>r.drafts.map(d=>[d.key,{facts:true,people:true,numbers:true,context:true,readable:true,score:4,quote:r.source.text.slice(0,23),aligned:true,neutral:true,fix:[],evidence:Object.fromEntries(Object.keys(d.units).map(key=>[key,{source:'text',quote:key.startsWith('background')?draft.background:draft.summary}]))}])):rows.map(r=>[r.id,draft])
  fs.writeFileSync('answer.json',JSON.stringify(Object.fromEntries(answer)))
@@ -280,6 +282,7 @@ test(
     assert.equal(success.daily.runs, 2)
     assert.equal(success.reviewed, 2)
     const edited = readJson(join(dir, 'public/feed.json')).events.find((r) => r.editorialVersion === 3)
+    assert.equal(edited.life[0].basis,edited.summary)
     assert.equal(edited.title, '국회 교육위원회, 교원 보호 대책 논의')
     assert.equal(edited.articles[0].title, '국회 교육위원회 교원 보호 대책 논의')
     assert.equal(success.codexVersion, undefined)

@@ -10,6 +10,7 @@ import { Distribution } from '../components/BiasBar'
 
 export type Tool = 'compare' | 'timeline' | 'all'
 interface Props {
+  context: React.ReactNode
   event: NewsEvent
   saved: boolean
   archived: boolean
@@ -23,6 +24,7 @@ interface Props {
 }
 
 export default function DetailScreen({
+  context,
   event,
   onBack,
   onOpenArticle,
@@ -127,6 +129,7 @@ export default function DetailScreen({
             )}
           </section>
         )}
+        {context}
         {sources}
         <p className="note">
           언론사 분류는 참고용이며 개별 기사의 논조와 다를 수 있어요. 보도 분포에서는 분류할 수 있는 매체를 한

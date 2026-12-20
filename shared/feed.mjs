@@ -132,6 +132,12 @@ function sameEvent(a, b) {
     (shared >= 10 && shared >= n * 0.16 && a.primary.slice(0, 8) === b.primary.slice(0, 8))
 }
 
+// 관련 기사나 반론으로 따로 검수된 사건은 일부 매체가 겹쳐도 합치지 않는다.
+function connected(a, b) {
+  return a.related?.some(link => link.id === b.id && link.at && link.at === b.summarizedAt &&
+    link.source && link.source === b.summarySourceUrl && link.source !== a.summarySourceUrl)
+}
+
 export function mergeEvents(events) {
   const groups = []
   // 이전 회차의 번호와 이미 작성한 해설을 우선 유지한다.
@@ -140,7 +146,8 @@ export function mergeEvents(events) {
     const ev = prepareEvent(event)
     if (!ev.articles.length) continue
     const sig = signature(ev)
-    const match = groups.find(g => g.event.id === ev.id || sameEvent(g.sig, sig))
+    const match = groups.find(g => g.event.id === ev.id ||
+      (!connected(g.event, ev) && !connected(ev, g.event) && sameEvent(g.sig, sig)))
     if (!match) {
       groups.push({ event: ev, sig })
       continue

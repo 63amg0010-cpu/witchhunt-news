@@ -3,7 +3,8 @@ import { checkUpdate } from './lib-codex.mjs'
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { repo, data, readJson, saveJson } from './lib-files.mjs'
-import { generate, editor, codexVersion } from './lib-ai.mjs'
+import { enrich } from './lib-context.mjs'
+import { generate, editor, codexVersion, callCodex } from './lib-ai.mjs'
 import { isPublishable } from './lib-quality.mjs'
 import { publish, retryDeployment, publication, git } from './lib-publish.mjs'
 import { record, reasonFor } from './lib-status.mjs'
@@ -131,6 +132,20 @@ async function work() {
     }
   }
   progress('quality')
+  const ready = publication(feed).events
+  const blocked = report.problems.some((p) =>
+    ['ai_login', 'ai_missing', 'ai_model', 'ai_quota', 'ai_timeout'].includes(p),
+  )
+  const fresh = new Set(
+    ready.filter((e) => e.summarizedAt === feed.summarizedAt && report.applied).map((e) => e.id),
+  )
+  const state = await enrich(ready, fresh, callCodex, report, blocked ? 0 : editingBy - 15000)
+  report.diagnostics.context = {
+    state,
+    related: ready.filter((e) => e.related?.length).length,
+    life: ready.filter((e) => e.life?.length).length,
+  }
+  saveJson(join(data, feedFile), feed)
   await publish(report, progress)
   report.state = report.problems.length ? 'partial' : 'ok'
 }

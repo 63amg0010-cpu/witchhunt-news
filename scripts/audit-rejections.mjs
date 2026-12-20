@@ -27,6 +27,8 @@ function session(file, start, finish) {
       answer = p.last_agent_message
   }
   if (!request || !answer) return
+  // 부가 정보 호출도 총 호출 수에는 포함하되 요약·해설 탈락 판정과 섞지 않는다.
+  if (request.includes('뉴스 독자용 부가 정보. 도구')) return { rows: [] }
   const review = request.includes('독립적인 한국어 뉴스 데스크 검수')
   const patch = request.includes('뉴스 문장 수정. 외부 접근')
   if (!review && !patch && !request.includes('뉴스 편집 작업. 도구')) return

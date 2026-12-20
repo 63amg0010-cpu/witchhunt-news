@@ -11,6 +11,7 @@ import { allReports, otherSide } from '../lib/reading'
 import './reader.css'
 
 interface Props {
+  context: React.ReactNode
   event: NewsEvent
   saved: boolean
   onSave: () => void
@@ -193,6 +194,8 @@ export function EventReader(props: EventProps) {
         </div>
       )}
 
+      {props.context}
+
       {/* 전체 기사 목록 */}
       <h2 className="section-title">언론사별 기사 {event.articles.length}건</h2>
       <ArticleList items={event.articles} open={onOpenArticle} />
@@ -281,6 +284,8 @@ export function ArticleReader(props: Props & { articleId: string }) {
         원문 보기 <span className="read-original__arrow">↗</span>
       </a>
       <p className="read-original__hint">원문은 {article.outlet} 사이트(새 탭)에서 열립니다.</p>
+
+      {props.context}
 
       {/* 이 사건의 다른 기사 */}
       {others.length > 0 && (

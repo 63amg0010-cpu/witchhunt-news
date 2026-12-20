@@ -1,0 +1,140 @@
+.context-card.card {
+  margin-block: 14px;
+  padding: 18px;
+  border-radius: 18px;
+  box-shadow: var(--shadow-card, 0 2px 7px #0b132404);
+}
+.context-card h2,
+.context-link,
+.context-link small,
+.context-topics,
+.context-why {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.context-card h2 {
+  font-size: 17px;
+  letter-spacing: -0.045em;
+  line-height: 1.4;
+  margin: 0 0 14px;
+  font-weight: 800;
+}
+.context-card svg {
+  width: 20px;
+  height: 20px;
+}
+.context-link {
+  width: 100%;
+  justify-content: space-between;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 13px 14px;
+  text-align: left;
+}
+.context-link + .context-link {
+  margin-top: 9px;
+}
+.context-link:hover {
+  opacity: 1;
+  background: var(--bg);
+}
+.context-link svg {
+  width: 16px;
+  color: var(--muted);
+}
+.context-link small,
+.context-evidence small {
+  font-size: 13px;
+  color: var(--sub);
+  font-weight: 600;
+}
+.context-link em,
+.context-topic {
+  background: var(--bg);
+  color: var(--sub);
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 7px;
+}
+.context-link .reply,
+.context-topics button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.context-card strong {
+  display: block;
+  font-size: 16px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.context-link strong {
+  margin-top: 7px;
+}
+.context-topics {
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.context-topics button {
+  border-radius: 24px;
+  min-height: 38px;
+  padding: 8px 15px;
+  font-size: 14px;
+  color: var(--sub);
+  background: var(--bg);
+  font-weight: 650;
+}
+.context-topic {
+  display: inline-block;
+  margin-bottom: 10px;
+}
+.context-impact {
+  background: var(--bg);
+  padding: 16px 16px 8px;
+  border-radius: 14px;
+}
+.context-impact p {
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--sub);
+  margin: 6px 0 0;
+}
+.context-why,
+.context-evidence a {
+  min-height: 40px;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--sub);
+}
+.context-why svg {
+  width: 15px;
+}
+.context-why[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.context-evidence {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.context-evidence p {
+  font-size: 14px;
+}
+.context-evidence a {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ink);
+}
+@media (max-width: 380px) {
+  .context-card.card {
+    padding: 14px;
+  }
+  .context-card h2 {
+    font-size: 16px;
+    gap: 6px;
+  }
+  .context-impact {
+    padding: 13px 13px 6px;
+  }
+}

@@ -60,6 +60,10 @@ export interface ViewTake {
 }
 
 export interface NewsEvent {
+  summarySourceUrl?: string
+  summarizedAt?: string
+  life?: { topic: string; question: string; answer: string; basis: string }[]
+  related?: { id: string; kind: 'reply' | 'original' | 'related'; source: string; at: string }[]
   id: string
   category: '정치' | '경제' | '사회' | '국제' | '주식' | '크립토' | '예측시장'
   title: string

@@ -144,7 +144,21 @@
    "reviewVersion": 2,
    "background": "중동 사태로 국제유가가 급등하면서 석유류와 관련 품목의 가격이 올랐고 반도체 가격 상승은 전자제품 가격을 끌어올렸다. 한은은 기준금리 조정 효과가 물가에 충분히 반영되기까지 통상 8~12개 분기가 걸린다고 본다. 지난달 경제전망에서는 소비자물가 상승률을 올해 2.7%, 내년 2.4%, 2028년 2.1%로 예상했다.",
    "importance": 9,
-   "summarizedAt": "2026-12-20T06:31:16.494Z"
+   "summarizedAt": "2026-12-20T06:31:16.494Z",
+   "life": [
+    {
+     "topic": "생활 물가",
+     "question": "물가가 안정되면 외식비도 내려갈까요?",
+     "answer": "물가 상승률이 2%로 낮아져도 전체 물가는 여전히 오르는 셈이에요. 점심값이 예전으로 돌아간다는 뜻은 아니에요.",
+     "basis": "한국은행은 소비자물가 상승률이 2028년 하반기쯤 물가안정목표인 2% 수준으로 내려올 것으로 전망했다. 반도체 호황으로 가계 소득과 소비가 늘면 외식비 등 서비스 가격까지 올라 물가 안정이 더 늦어질 수 있다고 분석했다."
+    },
+    {
+     "topic": "대출 이자",
+     "question": "이자 부담은 언제 줄어들까요?",
+     "answer": "물가 전망만으로 대출 이자가 언제 줄어들지는 알 수 없어요. 금리가 높은 수준에 머물면 가계의 이자 부담도 이어질 수 있어요.",
+     "basis": "한은은 당분간 긴축적인 통화정책을 유지하며 물가 상승세가 다른 부문으로 번지는지 살펴야 한다고 강조했다. 이에 따라 가계의 이자 부담도 장기화할 가능성이 있다."
+    }
+   ]
   },
   {
    "id": "ev-isan46-1s9mfes",
@@ -1072,7 +1086,21 @@
    "editorialVersion": 3,
    "background": "정부는 2027년 초 한미안보협의회의에서 지휘권 전환 연도를 도출할 목표다. 정부가 목표로 삼은 전환 연도는 2028년이다.",
    "importance": 8,
-   "summarizedAt": "2026-12-20T09:16:20.084Z"
+   "summarizedAt": "2026-12-20T09:16:20.084Z",
+   "related": [
+    {
+     "kind": "related",
+     "id": "ev-17ylt4o-1yabzyy",
+     "at": "2026-12-20T06:31:16.494Z",
+     "source": "https://news.tvchosun.com/site/data/html_dir/2026/12/20/2026122090035.html"
+    },
+    {
+     "kind": "related",
+     "id": "ev-pw0msq-1s5n7ew",
+     "at": "2026-12-20T06:31:16.494Z",
+     "source": "https://news.sbs.co.kr/news/endPage.do?news_id=N1008901417&plink=ORI&cooper=NAVER"
+    }
+   ]
   },
   {
    "id": "ev-p0q3jy-18bbafa",
@@ -1693,7 +1721,21 @@
    "reviewVersion": 2,
    "background": "고려대 학생들이 그제 학생총회에서 탄핵소추 규탄 결의안을 채택하는 등 대학가에서 반대 움직임이 확산하고 있다. 민주당은 숙의와 토론을 거쳐 탄핵을 당론으로 결정했지만, 당내에서도 우려가 제기되고 있다.",
    "importance": 8,
-   "summarizedAt": "2026-12-20T06:31:16.494Z"
+   "summarizedAt": "2026-12-20T06:31:16.494Z",
+   "related": [
+    {
+     "kind": "related",
+     "id": "ev-1knn3mq-18bbade",
+     "at": "2026-12-20T09:16:20.084Z",
+     "source": "https://news.sbs.co.kr/news/endPage.do?news_id=N1008901547"
+    },
+    {
+     "kind": "related",
+     "id": "ev-116ense-4t4nqi",
+     "at": "2026-12-20T06:31:16.494Z",
+     "source": "https://news.sbs.co.kr/news/endPage.do?news_id=N1008901426&plink=ORI&cooper=NAVER"
+    }
+   ]
   },
   {
    "id": "ev-y5vubz-1kbve13",
@@ -2335,7 +2377,21 @@
    "reviewVersion": 2,
    "background": "비대면진료는 코로나19를 계기로 한시 허용됐으며, 개정 의료법 시행으로 정식 제도가 된다. 재진은 원칙적으로 최근 6개월 이내 같은 의료기관에서 동일 증상으로 대면진료를 받은 환자가 대상이어서, 다른 의원에서 비대면진료를 받는 만성질환자도 초진으로 분류돼 처방 제한을 받는다.",
    "importance": 8,
-   "summarizedAt": "2026-12-20T06:31:16.494Z"
+   "summarizedAt": "2026-12-20T06:31:16.494Z",
+   "life": [
+    {
+     "topic": "진료 방식",
+     "question": "어린이 비대면 진료도 전화로 받을 수 있나요?",
+     "answer": "기사에서 다룬 제도에 따르면 13세 미만 어린이는 영상으로 진료를 받아야 해요.",
+     "basis": "초진은 원칙적으로 거주지와 같은 시·도 의원에서만 가능하며, 13세 미만 어린이와 피부질환 등은 화상진료가 의무화된다."
+    },
+    {
+     "topic": "초진 기준",
+     "question": "다른 병원에서 같은 증상으로 진료받았다면요?",
+     "answer": "기존에 다니던 곳과 다른 의원에서 비대면 진료를 받으면 같은 증상이라도 초진으로 분류될 수 있어요.",
+     "basis": "재진은 원칙적으로 최근 6개월 이내 같은 의료기관에서 동일 증상으로 대면진료를 받은 환자가 대상이어서, 다른 의원에서 비대면진료를 받는 만성질환자도 초진으로 분류돼 처방 제한을 받는다."
+    }
+   ]
   },
   {
    "id": "ev-116ense-4t4nqi",
@@ -2926,7 +2982,21 @@
    "reviewVersion": 2,
    "background": "조 대법원장 측은 이종석 전 헌법재판소장과 이은애 전 헌법재판관 등을 대리인으로 선임했다. 소추단에 따르면 현직 재판관 9명 가운데 4명은 이 전 소장과, 3명은 이 전 재판관과 함께 재직했다. 소추단은 이 전 재판관이 헌재 자문위원직을 유지하면서 사건을 맡는 것이 변호사 윤리규약에 저촉되는지 대한변호사협회에 판단을 촉구했다.",
    "importance": 7,
-   "summarizedAt": "2026-12-20T06:31:16.494Z"
+   "summarizedAt": "2026-12-20T06:31:16.494Z",
+   "related": [
+    {
+     "kind": "related",
+     "id": "ev-p0q3jy-18bbafa",
+     "at": "2026-12-20T06:31:16.494Z",
+     "source": "https://news.sbs.co.kr/news/endPage.do?news_id=N1008901561"
+    },
+    {
+     "kind": "related",
+     "id": "ev-1dqgs6b-1irhqtf",
+     "at": "2026-12-20T06:31:16.494Z",
+     "source": "https://www.newsis.com/view/NISX20261220_0003916220"
+    }
+   ]
   },
   {
    "id": "ev-1elsfg6-1hbcoug",
@@ -3201,7 +3271,15 @@
    "editorialVersion": 3,
    "background": "신현송 한국은행 총재는 본점의 세종 이전 가능성에 중앙은행의 대내외 신뢰가 훼손될 수 있다며 반대했다. 이재명 대통령은 금리 결정 등 정책의 독립성을 보장하겠다며 이전 협조를 당부했다.",
    "importance": 7,
-   "summarizedAt": "2026-12-20T09:16:20.084Z"
+   "summarizedAt": "2026-12-20T09:16:20.084Z",
+   "related": [
+    {
+     "kind": "related",
+     "id": "ev-1jupcof-1f3ctr3",
+     "at": "2026-12-20T06:31:16.494Z",
+     "source": "https://www.yna.co.kr/view/AKR20261219058600546?input=1195m"
+    }
+   ]
   },
   {
    "id": "ev-991bhy-f13hss",
@@ -3694,7 +3772,21 @@
    "reviewVersion": 2,
    "background": "실업급여는 일정 기간 고용보험에 가입한 근로자가 비자발적으로 퇴직하고 적극적으로 구직활동을 할 때 지급하며, 정년퇴직자도 요건을 충족하면 받을 수 있다. 국가데이터처에 따르면 전체 경제활동인구 중 60세 이상 비중은 2000년 9.0%에서 올해 11월 24.7%로 높아졌다.",
    "importance": 7,
-   "summarizedAt": "2026-12-20T06:31:16.494Z"
+   "summarizedAt": "2026-12-20T06:31:16.494Z",
+   "life": [
+    {
+     "topic": "정년퇴직",
+     "question": "정년퇴직자도 실업급여를 받을 수 있나요?",
+     "answer": "정년퇴직자도 고용보험 가입 기간과 구직 활동 등 필요한 요건을 충족하면 받을 수 있어요.",
+     "basis": "실업급여는 일정 기간 고용보험에 가입한 근로자가 비자발적으로 퇴직하고 적극적으로 구직활동을 할 때 지급하며, 정년퇴직자도 요건을 충족하면 받을 수 있다."
+    },
+    {
+     "topic": "지급액",
+     "question": "기사에 나온 금액을 누구나 받나요?",
+     "answer": "약 181만원은 60세 이상 수급자의 평균이에요. 개인별로 받을 금액을 뜻하지는 않아요.",
+     "basis": "60세 이상은 전체 고용보험 가입자의 19.2%이지만 실업급여 수급자에서는 33.4%를 차지했다. 이들의 1인당 평균 지급액은 약 181만원으로 전체 연령대 평균인 179만원보다 많았다."
+    }
+   ]
   },
   {
    "id": "ev-yrhfvz-1bssuw1",
@@ -4531,7 +4623,15 @@
    "reviewVersion": 2,
    "background": "증권가에서는 AI 투자 수익성 우려와 메모리 반도체 업황의 불확실성이 이어져 외국인이 언제 매수로 돌아설지 예단하기 어렵다고 분석한다. 내년에도 외국인의 매수·매도 흐름이 국내 증시의 주요 변수가 될 것이라는 전망이 나온다.",
    "importance": 7,
-   "summarizedAt": "2026-12-20T06:31:16.494Z"
+   "summarizedAt": "2026-12-20T06:31:16.494Z",
+   "life": [
+    {
+     "topic": "국내 주식",
+     "question": "외국인이 모든 종목을 비슷하게 팔았나요?",
+     "answer": "외국인이 판 금액에서 산 금액을 뺀 차액의 72%가 삼성전자와 SK하이닉스에 집중됐어요. 시장 전체에 고르게 퍼진 흐름으로 보기는 어려워요.",
+     "basis": "외국인이 지난 4일부터 18일까지 코스피 시장에서 약 12조 1천억 원어치를 순매도한 것으로 한국거래소가 집계했다. 삼성전자와 SK하이닉스 두 종목에 전체 순매도액의 72%가 집중됐다."
+    }
+   ]
   },
   {
    "id": "ev-1c2cg3q-k52u9s",
@@ -5867,7 +5967,15 @@
    "reviewVersion": 2,
    "background": "한국은행은 기준금리 결정과 통화량 조정뿐 아니라 지급결제제도와 외환보유액 운용도 맡고 있다. 한국은행법은 통화신용정책의 중립적인 수립과 자율적인 집행, 한은의 자주성 존중을 규정한다. 연합뉴스 칼럼은 이러한 독립성과 지방 이전의 예외 인정은 별개라며, 한은도 지역 균형 발전 원칙을 자신에게 적용해야 한다고 주장했다.",
    "importance": 6,
-   "summarizedAt": "2026-12-20T06:31:16.494Z"
+   "summarizedAt": "2026-12-20T06:31:16.494Z",
+   "related": [
+    {
+     "kind": "related",
+     "id": "ev-1elsfg6-1hbcoug",
+     "at": "2026-12-20T09:16:20.084Z",
+     "source": "https://www.ajunews.com/view/20261220173736521"
+    }
+   ]
   },
   {
    "id": "ev-1gmkdbk-1szz6am",
@@ -6703,7 +6811,21 @@
    "editorialVersion": 3,
    "background": "국회는 앞서 조희대 대법원장 탄핵소추안을 가결했다.",
    "importance": 6,
-   "summarizedAt": "2026-12-20T09:16:20.084Z"
+   "summarizedAt": "2026-12-20T09:16:20.084Z",
+   "related": [
+    {
+     "kind": "related",
+     "id": "ev-1knn3mq-18bbade",
+     "at": "2026-12-20T09:16:20.084Z",
+     "source": "https://news.sbs.co.kr/news/endPage.do?news_id=N1008901547"
+    },
+    {
+     "kind": "related",
+     "id": "ev-1dqgs6b-1irhqtf",
+     "at": "2026-12-20T06:31:16.494Z",
+     "source": "https://www.newsis.com/view/NISX20261220_0003916220"
+    }
+   ]
   },
   {
    "id": "ev-18b6l68-xwf55g",
@@ -6925,7 +7047,15 @@
    "editorialVersion": 3,
    "background": "조 원장은 앞서 호황이 연 기회를 일회성 지원이나 배당으로 끝내려는 정책은 안일하다고 비판했다.",
    "importance": 6,
-   "summarizedAt": "2026-12-20T09:16:20.084Z"
+   "summarizedAt": "2026-12-20T09:16:20.084Z",
+   "related": [
+    {
+     "kind": "related",
+     "id": "ev-c5wqny-12xig2",
+     "at": "2026-12-20T09:16:20.084Z",
+     "source": "https://www.mk.co.kr/article/12238788"
+    }
+   ]
   },
   {
    "id": "ev-f5jcr1-ks3alx",
@@ -7127,7 +7257,21 @@
    "reviewVersion": 2,
    "background": "도심복합사업은 민간 재개발이 어려운 지역을 공공이 주도해 개발하고, 용적률 완화 등의 특례로 사업성을 높이는 제도다. 제물포역 사업은 2021년 5월 후보지 발표 후 약 5년 반 만에 착공했으며, 인천도시공사와 부동산투자회사가 공동 사업자로 참여해 민간의 자금 조달 역량을 활용했다.",
    "importance": 6,
-   "summarizedAt": "2026-12-20T06:31:16.494Z"
+   "summarizedAt": "2026-12-20T06:31:16.494Z",
+   "life": [
+    {
+     "topic": "입주 시기",
+     "question": "공사를 시작하면 바로 입주할 수 있나요?",
+     "answer": "2031년 말에 공사를 마치고 그다음 해에 입주하는 게 목표예요. 실제 입주 날짜가 확정된 건 아니에요.",
+     "basis": "국토교통부는 17일 인천 제물포역 도심 공공주택 복합사업의 주택 건설공사에 착수했다고 밝혔다. 공동주택 3,497가구와 상업·편의시설을 조성하며, 2031년 말 준공해 이듬해 입주하는 것이 목표다."
+    },
+    {
+     "topic": "동네 변화",
+     "question": "아파트 외에 어떤 시설이 생기나요?",
+     "answer": "주택과 함께 상업시설과 편의시설도 들어설 계획이에요. 어떤 가게가 들어올지는 이 계획만으로 알 수 없어요.",
+     "basis": "공동주택 3,497가구와 상업·편의시설을 조성하며, 2031년 말 준공해 이듬해 입주하는 것이 목표다."
+    }
+   ]
   },
   {
    "id": "ev-aalkcn-cn69n3",
@@ -7948,7 +8092,21 @@
    "reviewVersion": 2,
    "background": "국회는 조 대법원장 탄핵소추를 의결했으며, 민주당 안에서는 추진 과정의 논의와 국민 설득이 부족했다는 비판이 나왔다. 조 원장은 법원행정처 폐지, 판결문 공개 확대, 퇴임 대법관의 사건 수임 제한 등을 후속 개혁 과제로 제시했다.",
    "importance": 6,
-   "summarizedAt": "2026-12-20T06:31:16.494Z"
+   "summarizedAt": "2026-12-20T06:31:16.494Z",
+   "related": [
+    {
+     "kind": "related",
+     "id": "ev-116ense-4t4nqi",
+     "at": "2026-12-20T06:31:16.494Z",
+     "source": "https://news.sbs.co.kr/news/endPage.do?news_id=N1008901426&plink=ORI&cooper=NAVER"
+    },
+    {
+     "kind": "related",
+     "id": "ev-1gmkdbk-1szz6am",
+     "at": "2026-12-20T09:16:20.084Z",
+     "source": "https://www.yna.co.kr/view/AKR20261219054800004?input=1195m"
+    }
+   ]
   },
   {
    "id": "ev-1knn3mq-18bbade",
@@ -8187,7 +8345,29 @@
    "editorialVersion": 3,
    "background": "서울대 전체학생총회는 총학생회의 최고 의결 기구로, 회원 500명 이상이 요구하면 소집해야 한다. 18일 학생총회 소집을 요구하는 회원 971인의 연서명 정족수가 채워졌다.",
    "importance": 6,
-   "summarizedAt": "2026-12-20T09:16:20.084Z"
+   "summarizedAt": "2026-12-20T09:16:20.084Z",
+   "related": [
+    {
+     "kind": "related",
+     "id": "ev-p0q3jy-18bbafa",
+     "at": "2026-12-20T06:31:16.494Z",
+     "source": "https://news.sbs.co.kr/news/endPage.do?news_id=N1008901561"
+    },
+    {
+     "kind": "related",
+     "id": "ev-1gmkdbk-1szz6am",
+     "at": "2026-12-20T09:16:20.084Z",
+     "source": "https://www.yna.co.kr/view/AKR20261219054800004?input=1195m"
+    }
+   ],
+   "life": [
+    {
+     "topic": "학생총회",
+     "question": "서울대 학생들은 무엇을 논의하나요?",
+     "answer": "대법원장 탄핵소추를 규탄하고 공정하고 신속한 심리를 촉구할지 논의할 예정이에요. 총회에서 이미 결정한 내용은 아니에요.",
+     "basis": "서울대 총학생회는 22일 오후 6시 30분 아크로폴리스 광장에서 학생총회를 열기로 했다. 총회에서는 조희대 대법원장 탄핵소추 규탄과 헌법재판소의 공정하고 신속한 심리 촉구를 논의한다."
+    }
+   ]
   },
   {
    "id": "ev-c5wqny-12xig2",
@@ -8316,7 +8496,23 @@
    "editorialVersion": 3,
    "background": "김 대표는 성장의 성과가 인공지능과 반도체 등 일부 산업과 기업에 집중돼 국민 생활에 충분히 닿지 못했다고 진단했다.",
    "importance": 6,
-   "summarizedAt": "2026-12-20T09:16:20.084Z"
+   "summarizedAt": "2026-12-20T09:16:20.084Z",
+   "related": [
+    {
+     "kind": "related",
+     "id": "ev-18b6l68-xwf55g",
+     "at": "2026-12-20T09:16:20.084Z",
+     "source": "https://www.kmib.co.kr/article/20261219500085"
+    }
+   ],
+   "life": [
+    {
+     "topic": "가계 소득",
+     "question": "세금을 더 걷은 만큼 가계에 바로 지급되나요?",
+     "answer": "예상보다 많이 걷힌 세금 일부를 국민 소득을 늘리는 데 쓰자는 제안이에요. 개인별 지급액이나 지급 시점이 확정됐다는 발표는 아니에요.",
+     "basis": "김민석 더불어민주당 대표는 반도체에서 예상보다 더 걷힌 세금 일부로 국민 소득을 늘리자고 제안했다. 김 대표는 소득 증가가 소비와 고용으로 이어지도록 할 특단의 대책이 필요하다고 밝혔다."
+    }
+   ]
   },
   {
    "id": "ev-cue9jf-1ac0ncr",
@@ -8659,7 +8855,21 @@
    "reviewVersion": 2,
    "background": "이번 회담은 미국 마러라고에서 열렸으며, 이 대통령은 순방 일정을 연장해 참석했다. 국민의힘은 핵추진잠수함, 핵농축·재처리, 전작권 전환과 관련한 구체적인 성과가 발표되지 않았다는 점을 비판 근거로 들었다.",
    "importance": 6,
-   "summarizedAt": "2026-12-20T06:31:16.494Z"
+   "summarizedAt": "2026-12-20T06:31:16.494Z",
+   "related": [
+    {
+     "kind": "reply",
+     "id": "ev-17ylt4o-1yabzyy",
+     "at": "2026-12-20T06:31:16.494Z",
+     "source": "https://news.tvchosun.com/site/data/html_dir/2026/12/20/2026122090035.html"
+    },
+    {
+     "kind": "related",
+     "id": "ev-pw0msq-1s5n7ew",
+     "at": "2026-12-20T06:31:16.494Z",
+     "source": "https://news.sbs.co.kr/news/endPage.do?news_id=N1008901417&plink=ORI&cooper=NAVER"
+    }
+   ]
   },
   {
    "id": "ev-1i6bbur-1nav84z",
@@ -8939,7 +9149,21 @@
    "reviewVersion": 2,
    "background": "이 대통령은 마이애미에서 열린 주요 20개국(G20) 정상회의에 참석해 성장과 규제 완화를 주제로 발언했다. 18일에는 플로리다 팜비치 마러라고 리조트에서 도널드 트럼프 미국 대통령과 네 번째 한미정상회담을 가졌다.",
    "importance": 5,
-   "summarizedAt": "2026-12-20T06:31:16.494Z"
+   "summarizedAt": "2026-12-20T06:31:16.494Z",
+   "related": [
+    {
+     "kind": "related",
+     "id": "ev-zqwub-1ybldvv",
+     "at": "2026-12-20T06:31:16.494Z",
+     "source": "https://www.yna.co.kr/view/AKR20261220021500001"
+    },
+    {
+     "kind": "related",
+     "id": "ev-isan46-1s9mfes",
+     "at": "2026-12-20T09:16:20.084Z",
+     "source": "https://www.yna.co.kr/view/AKR20261219032651504"
+    }
+   ]
   },
   {
    "id": "ev-1ue5040-1irhtcw",
@@ -9721,7 +9945,21 @@
    "reviewVersion": 2,
    "background": "전 원내대변인은 트럼프 2기 들어 마러라고에서 정상회담을 가진 아시아 국가는 대한민국이 유일하다고 밝혔다. 그는 별도로 마주 앉은 회담 자체가 두 정상의 신뢰와 한미동맹 발전 의지를 보여준다고 평가했다.",
    "importance": 4,
-   "summarizedAt": "2026-12-20T06:31:16.494Z"
+   "summarizedAt": "2026-12-20T06:31:16.494Z",
+   "related": [
+    {
+     "kind": "original",
+     "id": "ev-zqwub-1ybldvv",
+     "at": "2026-12-20T06:31:16.494Z",
+     "source": "https://www.yna.co.kr/view/AKR20261220021500001"
+    },
+    {
+     "kind": "related",
+     "id": "ev-isan46-1s9mfes",
+     "at": "2026-12-20T09:16:20.084Z",
+     "source": "https://www.yna.co.kr/view/AKR20261219032651504"
+    }
+   ]
   },
   {
    "id": "ev-h7txxe-1c72n2y",
@@ -9896,7 +10134,15 @@
    "editorialVersion": 3,
    "background": "결의대회 취소는 노사 쟁점에 대한 최종 합의를 의미하지 않는다.",
    "importance": 4,
-   "summarizedAt": "2026-12-20T09:16:20.084Z"
+   "summarizedAt": "2026-12-20T09:16:20.084Z",
+   "life": [
+    {
+     "topic": "은행 이용",
+     "question": "파업 문제가 모두 해결된 건가요?",
+     "answer": "취소된 건 파업 결의대회예요. 노사가 모든 쟁점에 합의했다거나 앞으로 영업에 차질이 없다고 단정할 수는 없어요.",
+     "basis": "기업은행 노조는 은행 측의 개최 보류 요청을 받아들여 파업 결의대회를 취소했다. 결의대회 취소는 노사 쟁점에 대한 최종 합의를 의미하지 않는다."
+    }
+   ]
   },
   {
    "id": "ev-bvlmr0-18bbehu",
@@ -10152,7 +10398,15 @@
    "editorialVersion": 3,
    "background": "골프공은 장타자인 트럼프 대통령의 취향을 고려해 2022년 미국 세계기록위원회에서 ‘세계 최장 비거리 골프공’ 타이틀을 얻은 제품으로 골랐다.",
    "importance": 3,
-   "summarizedAt": "2026-12-20T09:16:20.084Z"
+   "summarizedAt": "2026-12-20T09:16:20.084Z",
+   "related": [
+    {
+     "kind": "related",
+     "id": "ev-pw0msq-1s5n7ew",
+     "at": "2026-12-20T06:31:16.494Z",
+     "source": "https://news.sbs.co.kr/news/endPage.do?news_id=N1008901417&plink=ORI&cooper=NAVER"
+    }
+   ]
   }
  ],
  "summarizedAt": "2026-12-20T09:16:20.084Z"
