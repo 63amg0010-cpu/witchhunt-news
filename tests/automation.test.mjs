@@ -170,7 +170,7 @@ test(
     writeFileSync(
       publisher,
       readFileSync(publisher, 'utf8').replace(
-        /[0-9a-f]{64}/,
+        /[0-9a-f]{64}/g,
         createHash('sha256').update('offline').digest('hex'),
       ),
     )
@@ -204,6 +204,7 @@ test(
  import {readFileSync,existsSync} from 'node:fs'
  globalThis.fetch=async input=>{
    const u=new URL(input)
+   if(u.hostname==='registry.npmjs.org')return Response.json({name:'@openai/codex',version:'0.179.0'})
    if(u.hostname==='openapi.naver.com'){
      if(process.env.MODE==='recover')return Response.json({items:[]})
      return Response.json({items:['hani.co.kr','sedaily.com','kbs.co.kr'].map((host,i)=>({
@@ -212,8 +213,8 @@ test(
      }))})
    }
    if(u.hostname==='witchhunt-news.vercel.app'){
-     if(process.env.MODE==='cli' && !existsSync(process.env.APP+'/.pipeline/deployed'))return Response.json({})
-     if(process.env.MODE==='deploy_fail')return Response.json({})
+     if(process.env.MODE==='cli' && !existsSync(process.env.APP+'/.pipeline/deployed') || process.env.MODE==='deploy_fail')return Response.json({generatedAt:'2020-01-01T00:00:00Z',events:[],issues:[]})
+
      return Response.json(JSON.parse(readFileSync(process.env.APP+'/public'+u.pathname)))
    }
    return new Response('<article>'+'국회 교육위원회는 교원 보호 대책을 논의했다. '.repeat(10)+'</article>')
@@ -236,6 +237,7 @@ test(
     writeFileSync(
       join(bin, 'npx'),
       `#!/bin/sh
+ if [ "$3" = project ]; then echo 'offline witchhunt-news'; exit 0; fi
  test -f public/feed.json && test -f public/issues.json && test ! -f .env && test ! -d .pipeline && test "$VERCEL_PROJECT_ID" = offline && touch "$APP/.pipeline/deployed"
  echo "vercel login" >&2
  exit 1
@@ -250,6 +252,7 @@ test(
         env: {
           ...process.env,
           APP: dir,
+          WITCHHUNT_LIMIT_MINUTES: '75',
           PATH: bin + ':' + process.env.PATH,
           MODE: mode,
           NODE_OPTIONS: '--import=' + JSON.stringify(mock),
@@ -267,6 +270,11 @@ test(
     assert.equal(git('rev-parse', 'HEAD'), before)
     const success = start('ok')
     assert.equal(success.live, true)
+    assert.equal(success.applied, success.summaries)
+    assert.equal(success.update, 'available')
+    assert.equal(success.limitMinutes, 65)
+    assert.equal(readJson(join(dir, '.pipeline/progress.json')).state, 'ok')
+    assert.equal(readJson(join(dir, '.pipeline/status.json')).uploaded, true)
     assert.equal(success.model, 'gpt-6.1-sol')
     assert.equal(success.comparison.ties, 1)
     assert.equal(success.daily.runs, 2)
@@ -281,7 +289,9 @@ test(
     assert.match(start('deploy_fail').problems.join(), /프로젝트/)
     const marker = join(dir, '_deploy_failed.json')
     assert.ok(existsSync(marker))
-    assert.equal(start('recover').state, 'failed')
+    const recovery = start('recover')
+    assert.equal(recovery.state, 'failed')
+    assert.equal(recovery.recovered, true)
     assert.ok(!existsSync(marker))
     mkdirSync(join(dir, '.vercel'))
     saveJson(join(dir, '.vercel/project.json'), { orgId: 'offline', projectId: 'offline' })

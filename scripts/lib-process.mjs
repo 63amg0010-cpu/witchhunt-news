@@ -5,17 +5,21 @@ import { repo } from './lib-files.mjs'
 export function run(program, args, { cwd = repo, input = '', timeout = 600000, env = process.env } = {}) {
   return new Promise((resolve, reject) => {
     const windows = process.platform === 'win32'
-    const wrapper = windows && ['codex', 'npx'].includes(program)
-    if (wrapper && !args.every((s) => /^[a-z0-9._=-]+$/i.test(s))) throw Error('잘못된 명령 인자')
+    const wrapper = windows && ['codex', 'npx', 'npm'].includes(program)
+    if (wrapper && !args.every((s) => /^[a-z0-9._=@/:\-]+$/i.test(s))) throw Error('잘못된 명령 인자')
     const child = wrapper
       ? spawn('cmd.exe', ['/d', '/c', program + '.cmd', ...args], { cwd, env, windowsHide: true })
       : spawn(program, args, { cwd, env, windowsHide: true, detached: !windows })
-    let output = '',
+    let stdout = '',
+      output = '',
       expired = false
     const collect = (b) => {
       output = (output + b.toString()).slice(-12000)
     }
-    child.stdout.setEncoding('utf8').on('data', collect)
+    child.stdout.setEncoding('utf8').on('data', (chunk) => {
+      if (stdout.length < 512000) stdout += chunk
+      collect(chunk)
+    })
     child.stderr.setEncoding('utf8').on('data', collect)
     child.stdin.on('error', () => {})
     child.stdin.end(input, 'utf8')
@@ -40,7 +44,7 @@ export function run(program, args, { cwd = repo, input = '', timeout = 600000, e
     })
     child.on('close', (code) => {
       clearTimeout(timer)
-      resolve({ code, expired, output })
+      resolve({ code, expired, output, stdout })
     })
   })
 }

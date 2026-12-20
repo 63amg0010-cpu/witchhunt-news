@@ -28,6 +28,17 @@ try {
     '해설 완료',
     status.issues ?? '-',
   )
+  if (status.elapsedSeconds != null)
+    console.log(
+      '소요 시간',
+      Math.ceil(status.elapsedSeconds / 60),
+      '분 / 내부 제한',
+      status.limitMinutes ?? '-',
+      '분',
+    )
+  if (status.update === 'available') console.log('뉴스용 Codex 새 버전 있음')
+  if (status.recovered) console.log('검증본 배포 복구 완료')
+  if (status.applied != null) console.log('실제 기사 반영', status.applied, '건')
   if (status.model) console.log('이번 회차 기본 모델', status.model)
   const c = status.comparison
   if (c)

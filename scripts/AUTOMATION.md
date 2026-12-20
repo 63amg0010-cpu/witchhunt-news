@@ -33,3 +33,25 @@
 ## 변경 사항 검사
 
 `npm test`는 별도 테스트 자료로 동작합니다. 실제 GitHub나 운영 사이트에 테스트 기사를 올리지 않습니다. `npm run build`로 사이트 빌드까지 확인합니다.
+
+## 윈도우에서 점검하기
+
+기존 예약 작업 이름은 `WitchHunt뉴스갱신`입니다. 모든 관리 명령은 프로젝트 폴더의 PowerShell에서 실행합니다. 관리 도구는 예약 실행과 같은 잠금을 사용합니다. 기존 작업이 실행 중이거나 다음 예약까지 18분 미만이면 기다렸다가 다시 시도합니다.
+
+| 명령 | 역할 |
+| --- | --- |
+| `powershell.exe -NoProfile -File .\scripts\manage.ps1 -Mode Setup` | 기존 뉴스 작업의 실행 제한만 75분으로 바꾸고 이전 값을 보관합니다. |
+| `powershell.exe -NoProfile -File .\scripts\manage.ps1 -Mode RestoreSchedule` | 이전 실행 제한으로 복귀합니다. |
+| `powershell.exe -NoProfile -File .\scripts\manage.ps1 -Mode Check` | 현재 뉴스용 CLI와 npm 최신 안정판을 조회합니다. |
+| `powershell.exe -NoProfile -File .\scripts\manage.ps1 -Mode Verify` | 로그인과 읽기 전용 응답, 가상 기사 한 건의 요약과 파일 저장을 시험합니다. |
+| `powershell.exe -NoProfile -File .\scripts\manage.ps1 -Mode Update` | 새 버전을 별도 폴더에 설치합니다. 검증이 끝나면 뉴스 작업에서만 선택합니다. |
+| `powershell.exe -NoProfile -File .\scripts\manage.ps1 -Mode Rollback` | 앞서 사용한 버전을 다시 검증한 뒤 복귀합니다. |
+| `powershell.exe -NoProfile -File .\scripts\manage.ps1 -Mode Inspect` | CLI가 운영 프로젝트와 팀을 올바르게 찾는지 확인합니다. 배포하지 않습니다. |
+| `powershell.exe -NoProfile -File .\scripts\manage.ps1 -Mode RetryDeploy` | 실패 표시가 있는 최신 검증본만 대상으로 배포를 재확인합니다. 수집이나 AI 호출은 하지 않습니다. |
+| `node scripts/monitor.mjs` | 직전 예약 회차 기록과 운영 파일을 대조합니다. 점검만 하며 알림 전송은 외부 감시자가 담당합니다. |
+
+- 새 버전은 매일 첫 실행 때 확인합니다. 조회 오류는 뉴스 갱신을 막지 않습니다. 설치와 복귀는 관리 명령으로만 진행합니다. 두 명령의 검증과 Verify는 실제 Codex 사용량이 발생할 수 있습니다. 전역 설치, 계정, 권한과 다른 작업은 변경하지 않습니다.
+- 75분 예약에서는 내부 상한 65분을 사용합니다. 조회에 실패하거나 예약이 기존 40분이면 내부 상한은 35분입니다. 이 경우 모델 비교를 미루고, 남은 시간이 부족하면 해설을 미뤄 뉴스 전달과 상태 기록을 우선합니다.
+- 운영 프로젝트와 팀이 일치하고 실제 운영 사이트보다 오래된 자료가 아닐 때만 배포합니다. 인증 실패 시 자동 재로그인은 하지 않습니다. 네트워크 오류는 배포가 시작됐다는 증거가 없을 때만 한 번 재시도합니다. 배포 후에는 뉴스와 해설의 전체 내용을 비교합니다.
+- 로컬 실행 단계는 `.pipeline/progress.json`, 종료 결과는 `.pipeline/status.json`에 남습니다. 원격 상태를 올리지 못한 경우 로컬에 `uploaded=false`가 남습니다. `applied`는 이번에 검수 결과가 기사에 적용된 수이고, `published`는 기존 검증본을 포함한 운영 기사 수입니다.
+- 매일 한국 시간 01시 30분, 07시 30분, 13시 30분, 19시 30분에 모니터를 실행하면 각 예약 85분 뒤를 확인할 수 있습니다. `ALERT`는 이상, `OK`는 정상, `WAIT`는 대기입니다. 같은 회차의 같은 이상은 한 번만 알립니다. 노트북이 꺼져 있다면 이 컴퓨터에서 `npm run status`로 마지막 원격 기록을 확인하세요.

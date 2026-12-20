@@ -1,11 +1,22 @@
 import { join } from 'node:path'
-import { saveJson, repo } from './lib-files.mjs'
+import { saveJson, repo, readJson } from './lib-files.mjs'
 import { daily, counters } from './lib-daily.mjs'
 import { models } from './lib-editor.mjs'
 import { git } from './lib-publish.mjs'
 
 // 공개 저장소에는 정해진 상태 코드와 숫자만 기록한다. 예외 메시지와 실행 로그는 제외한다.
 export const reasons = {
+  worker_exit: '자동화가 완료 기록 전에 종료됨',
+  short_schedule: '예약 제한시간이 너무 짧음',
+  issues_deferred: '배포 시간을 확보하려고 새 해설 보류',
+  ai_output: 'Codex 결과 저장 및 응답 수신 실패',
+  vercel_access: 'Vercel 프로젝트 접근 거부',
+  vercel_network: 'Vercel 연결 오류',
+  vercel_build: 'Vercel 빌드 실패',
+  vercel_rate: 'Vercel 요청 제한',
+  vercel_timeout: 'Vercel 배포 시간 초과',
+  vercel_cli: 'Vercel 명령 실행 실패',
+  newer_live: '운영 사이트에 더 최신 자료가 있어 배포 보류',
   sync: '최신 코드 동기화 실패',
   git_dirty: '작업 중인 Git 변경 확인 필요',
   collect: '기사 수집 실패',
@@ -48,9 +59,26 @@ export function statusSnapshot(report) {
     github: !!report.github,
     live: !!report.live,
   }
-  for (const k of [...counters, 'collected', 'attempts', 'ready', 'published', 'pending', 'comparisons']) {
+  for (const k of [
+    ...counters,
+    'collected',
+    'applied',
+    'attempts',
+    'ready',
+    'published',
+    'pending',
+    'comparisons',
+  ]) {
     if (Number.isSafeInteger(report[k]) && report[k] >= 0) result[k] = report[k]
   }
+  if (['current', 'available', 'unknown'].includes(report.update)) result.update = report.update
+  if (Number.isInteger(report.limitMinutes)) result.limitMinutes = report.limitMinutes
+  if (Number.isFinite(Date.parse(result.startedAt)))
+    result.elapsedSeconds = Math.max(
+      0,
+      Math.round((Date.parse(result.finishedAt) - Date.parse(result.startedAt)) / 1000),
+    )
+  if (report.recovered) result.recovered = true
   if (models.includes(report.model)) result.model = report.model
   const c = report.comparison
   if (c && models.includes(c.model)) {
@@ -69,8 +97,26 @@ export function record(report) {
   const status = statusSnapshot(report)
   status.daily = daily(status)
   // 설치 버전은 노트북 안에서만 보관한다.
-  saveJson(join(repo, '.pipeline', 'status.json'), { ...status, codexVersion: report.codexVersion })
+  saveJson(join(repo, '.pipeline', 'status.json'), {
+    ...status,
+    uploaded: false,
+    codexVersion: report.codexVersion,
+  })
+  saveJson(join(repo, '.pipeline', 'progress.json'), {
+    startedAt: status.startedAt,
+    finishedAt: status.finishedAt,
+    stage: status.stage,
+    state: status.state,
+  })
   console.log(JSON.stringify(status))
+  upload(status)
+  saveJson(join(repo, '.pipeline', 'status.json'), {
+    ...status,
+    uploaded: true,
+    codexVersion: report.codexVersion,
+  })
+}
+function upload(status) {
   // 독립된 기록을 만들어 master에 불필요한 배포나 병합을 일으키지 않는다.
   const ref = 'refs/heads/automation-status'
   const parents = []
@@ -92,4 +138,42 @@ export function record(report) {
     '자동화 상태',
   ])
   git(['push', 'origin', commit + ':' + ref])
+}
+
+// 동일 회차의 배포만 복구된 경우 원래 품질 집계는 그대로 두고 복구 사실을 별도로 기록한다.
+export function recordRecovery(feed) {
+  const path = join(repo, '.pipeline', 'status.json')
+  const old = readJson(path)
+  if (
+    old.stage !== 'deploy' ||
+    old.live ||
+    !old.github ||
+    Date.parse(old.startedAt) > Date.parse(feed.generatedAt)
+  )
+    return
+  const local = {
+    ...old,
+    recovered: true,
+    live: true,
+    published: feed.events.length,
+    recoveredAt: new Date().toISOString(),
+    uploaded: false,
+  }
+  const problems = Object.entries(reasons)
+    .filter(
+      ([key, label]) =>
+        old.problems.includes(label) &&
+        !key.startsWith('vercel_') &&
+        !['deploy', 'live_mismatch', 'pipeline_timeout', 'worker_exit'].includes(key),
+    )
+    .map(([key]) => key)
+  local.state = problems.length ? 'partial' : 'ok'
+  local.problems = problems.map((key) => reasons[key])
+  saveJson(path, local)
+  const safe = statusSnapshot({ ...local, problems })
+  safe.finishedAt = old.finishedAt
+  safe.recoveredAt = local.recoveredAt
+  safe.elapsedSeconds = old.elapsedSeconds
+  upload(safe)
+  saveJson(path, { ...local, uploaded: true })
 }

@@ -1,7 +1,8 @@
 // Windows에서 run-pipeline.ps1이 실행 잠금을 소유한다.
 import { join } from 'node:path'
 import { mkdirSync } from 'node:fs'
-import { repo } from './lib-files.mjs'
+import { budget, allowance } from './lib-budget.mjs'
+import { repo, saveJson, readJson } from './lib-files.mjs'
 import { git } from './lib-publish.mjs'
 import { record, reasonFor } from './lib-status.mjs'
 import { run } from './lib-process.mjs'
@@ -9,7 +10,11 @@ import { run } from './lib-process.mjs'
 const work = join(repo, '.pipeline', 'work')
 mkdirSync(join(work, 'public'), { recursive: true })
 const report = { startedAt: new Date().toISOString(), stage: 'sync', state: 'failed', problems: [] }
+const progress = join(repo, '.pipeline', 'progress.json')
 try {
+  const timer = budget(Date.now(), process.env.WITCHHUNT_LIMIT_MINUTES)
+  report.limitMinutes = timer.minutes
+  saveJson(progress, { ...report, state: 'running' })
   if (
     git(['branch', '--show-current']) !== 'master' ||
     git(['diff', '--cached', '--name-only']) ||
@@ -29,13 +34,25 @@ try {
     throw Error('git_dirty')
   if (ahead) git(['push', 'origin', 'HEAD:refs/heads/master'])
   const worker = await run(process.execPath, ['scripts/pipeline.mjs'], {
-    env: { ...process.env, WITCHHUNT_WORK: work },
-    timeout: 65 * 60000,
+    env: {
+      ...process.env,
+      WITCHHUNT_WORK: work,
+      WITCHHUNT_STARTED: report.startedAt,
+      WITCHHUNT_STOP: String(timer.stop),
+      WITCHHUNT_EDIT_END: String(timer.editEnd),
+      WITCHHUNT_BUDGET: String(timer.minutes),
+    },
+    timeout: allowance(timer.stop, 65 * 60000),
   })
   console.log(worker.output)
-  if (worker.expired) throw Error('pipeline_timeout')
-  if (worker.code !== 0 && worker.code !== 1) throw Error('unknown')
-  process.exitCode = worker.code
+  if (worker.expired || worker.code !== 0) {
+    const snapshot = readJson(progress)
+    if (snapshot.startedAt === report.startedAt && snapshot.state === 'running') {
+      report.stage = snapshot.stage
+      throw Error(worker.expired ? 'pipeline_timeout' : 'worker_exit')
+    }
+  }
+  process.exitCode = worker.code ?? 1
 } catch (error) {
   report.problems.push(reasonFor(error, 'sync'))
   try {

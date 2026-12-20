@@ -1,3 +1,5 @@
+import { editingBy } from './lib-budget.mjs'
+import { runCodex } from './lib-codex.mjs'
 import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import { tmpdir } from 'node:os'
@@ -6,7 +8,6 @@ import { createHash } from 'node:crypto'
 import { data, repo, saveJson, readJson } from './lib-files.mjs'
 import { parseResults, validateResult } from './lib-quality.mjs'
 import { createEditor } from './lib-editor.mjs'
-import { run } from './lib-process.mjs'
 
 function prompt(rows, issues) {
   const instructions = readFileSync(join(repo, 'AGENTS.md'), 'utf8')
@@ -39,18 +40,17 @@ export function editor(report) {
 }
 export async function codexVersion() {
   try {
-    const result = await run('codex', ['--version'], { timeout: 15000 })
+    const result = await runCodex(['--version'], { timeout: 15000 })
     return result.output.match(/codex(?:-cli)?\s+(\d+\.\d+\.\d+)/i)?.[1]
   } catch {
     return undefined
   }
 }
 
-async function callCodex(input, model, timeout) {
+export async function callCodex(input, model, timeout, cli) {
   const dir = mkdtempSync(join(tmpdir(), 'witchhunt-ai-'))
   try {
-    const result = await run(
-      'codex',
+    const result = await runCodex(
       [
         'exec',
         '--skip-git-repo-check',
@@ -65,18 +65,23 @@ async function callCodex(input, model, timeout) {
         '-',
       ],
       { cwd: dir, input, timeout },
+      cli,
     )
     const path = join(dir, 'answer.json')
     // 명령이 시간 초과로 끝나도 이미 저장한 응답은 동일한 검증을 거친다.
-    const raw = existsSync(path) ? readFileSync(path, 'utf8') : ''
+    const saved = existsSync(path) ? readFileSync(path, 'utf8').trim() : ''
+    // -o가 실패해도 정상 종료한 CLI의 표준 출력 전체가 JSON인 경우에만 대체 사용한다.
+    const raw = saved || (result.code === 0 && !result.expired ? result.stdout.trim() : '')
     const reason = result.expired
       ? 'ai_timeout'
       : result.code === 0
-        ? 'ai_response'
+        ? raw
+          ? 'ai_response'
+          : 'ai_output'
         : classifyAI(result.output)
     return { raw, reason }
   } catch (e) {
-    if (e.code === 'ENOENT') return { raw: '', reason: 'ai_missing' }
+    if (e.code === 'ENOENT' || e.message === 'ai_missing') return { raw: '', reason: 'ai_missing' }
     throw e
   } finally {
     rmSync(dir, { recursive: true, force: true, maxRetries: 3 })
@@ -113,7 +118,7 @@ export async function generate(rows, issues, { askAI = editor({}), dir = data } 
     saveJson(target, issues ? [...accepted.values()] : Object.fromEntries(accepted))
   }
   flush()
-  const deadline = Date.now() + (issues ? 12 : 25) * 60000
+  const deadline = Math.min(editingBy, Date.now() + (issues ? 12 : 25) * 60000)
   let stop = false,
     empty = 0,
     reason = null,

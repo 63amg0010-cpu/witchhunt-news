@@ -1,3 +1,4 @@
+import {orderedMap} from './lib-budget.mjs'
 // =====================================================================
 // 뉴스 피드 빌더 (자동 실행용)
 // 네이버에서 뉴스 수집 → 같은 사건 묶기 → 대표 사진/설명 → public/feed.json 저장.
@@ -638,13 +639,13 @@ async function main() {
   for (const event of events) prepareEvent(event)
   console.log(`새 ${all.length} + 기존 ${oldEvents.length} → 합쳐서 ${merged.length}개 → ${events.length}개 유지. 새 사건 사진/설명 가져오는 중...`)
   // 사진/설명은 아직 없는(새) 사건만 — 기존 사건은 그대로 둠
-  for (const ev of events) {
+  await orderedMap(events, 4, async (ev) => {
     if (!ev.imageUrl || ev.imageUrl.includes('picsum')) {
       const og = await fetchOg(ev._repUrl)
       if (og.image) ev.imageUrl = og.image
       if (!ev.background && og.description && og.description.length > (ev.summary || '').length) ev.summary = og.description
     }
-  }
+  })
 
   // 최신 우선 + 같은 시간대 안에선 중요도·보도량 순으로 정렬
   sortForDisplay(events)

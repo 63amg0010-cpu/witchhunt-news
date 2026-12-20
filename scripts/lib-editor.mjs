@@ -60,7 +60,13 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
     const baseline = drafts(main, rows, issues)
     const comparisonModel = active === candidate ? fallback : candidate
     let versus = null
-    if (compare && !issues && baseline.size && end - Date.now() > 65000) {
+    if (
+      compare &&
+      !issues &&
+      baseline.size &&
+      (report.limitMinutes ?? 65) >= 50 &&
+      end - Date.now() > 180000
+    ) {
       compare = false
       const second = await request(comparisonModel, input)
       versus = drafts(second, rows, false)

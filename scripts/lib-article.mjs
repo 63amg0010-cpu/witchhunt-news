@@ -158,6 +158,7 @@ const cache = new Map()
 export async function articleBody(url, id) {
   if (!/^https?:\/\//i.test(url)) return ''
   if (cache.has(url)) return cache.get(url)
+  if(Date.now()>=Number(process.env.WITCHHUNT_STEP_END))return ''
   await sleep(250)
   let text = ''
   try {

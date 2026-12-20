@@ -17,7 +17,7 @@ const limit = process.env.WITCHHUNT_WORK && feed.events.length - missing.length 
 const out = []
 const counts = { bodyAttempts: 0, bodyMisses: 0, alternates: 0, viewPairs: 0 }
 for (const ev of [...missing, ...compare]) {
-  if (out.length >= limit) break
+  if (out.length >= limit || Date.now() >= Number(process.env.WITCHHUNT_STEP_END)) break
   counts.bodyAttempts++
   const primary = await primaryBody(ev)
   if (!primary) {
@@ -35,7 +35,8 @@ for (const ev of [...missing, ...compare]) {
       title: a.title,
       text: await articleBody(a.url, ev.id + '-' + a.lean),
     })
-    const views = { left: await source(left), right: await source(right) }
+    const pair = await Promise.all([source(left), source(right)])
+    const views = { left: pair[0], right: pair[1] }
     if (views.left.text && views.right.text && views.left.text !== views.right.text) {
       row.views = views
       counts.viewPairs++

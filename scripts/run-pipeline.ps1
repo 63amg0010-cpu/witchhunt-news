@@ -17,6 +17,14 @@ try {
 try {
   [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
   $ErrorActionPreference = 'Continue'
+  $env:WITCHHUNT_LIMIT_MINUTES = '40'
+  try {
+    $task = Get-ScheduledTask -TaskName 'WitchHunt뉴스갱신' -ErrorAction Stop
+    $limit = [System.Xml.XmlConvert]::ToTimeSpan($task.Settings.ExecutionTimeLimit)
+    if ($limit.TotalMinutes -gt 0) {
+      $env:WITCHHUNT_LIMIT_MINUTES = [string][math]::Floor($limit.TotalMinutes)
+    }
+  } catch { Write-Output '예약 제한시간 확인 불가. 기본 40분 기준으로 동작합니다.' }
   & node.exe scripts/start.mjs 2>&1 | ForEach-Object {
     $line = (Get-Date -Format 'HH:mm:ss') + '  ' + $_
     Write-Output $line
