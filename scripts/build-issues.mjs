@@ -1,3 +1,4 @@
+import { similarTitle, uniqueIssues } from '../shared/topics.mjs'
 // =====================================================================
 // 이슈 해설 대상 고르기 + 자료 수집 → _issue_in.json
 //   - 이미 해설이 있는 이슈는 건너뛴다(매 회차 새로 쓰지 않음 = 토큰 절약).
@@ -6,7 +7,7 @@
 // =====================================================================
 import { readFileSync, existsSync } from 'node:fs'
 import { data as ROOT, saveJson } from './lib-files.mjs'
-import { articleBody } from './lib-article.mjs'
+import { articleBody, primaryBody } from './lib-article.mjs'
 import { isPublishable } from './lib-quality.mjs'
 import { join } from 'node:path'
 import { linkedEvent } from '../shared/feed.mjs'
@@ -16,11 +17,14 @@ const MAX_NEW = 2 // 한 회차에 새로 쓸 해설 수 (해설은 길어서 �
 
 // 이미 해설이 있는 사건은 다시 만들지 않는다
 let coveredIds = new Set()
+let existing = []
 const issuesPath = join(ROOT, 'public', 'issues.json')
 if (existsSync(issuesPath)) {
   try {
     const cur = JSON.parse(readFileSync(issuesPath, 'utf8'))
-    coveredIds = new Set((cur.issues || []).map((x) => linkedEvent(x, feed.events)?.id).filter(Boolean))
+    existing = uniqueIssues(cur.issues || [])
+    if (existing.length !== cur.issues.length) saveJson(issuesPath, { ...cur, issues: existing })
+    coveredIds = new Set(existing.map((x) => linkedEvent(x, feed.events)?.id).filter(Boolean))
   } catch {
     /* 깨져 있으면 새로 시작 */
   }
@@ -35,7 +39,12 @@ if (wanted) {
   else console.log(`⚠️ 지정한 사건(${wanted})을 피드에서 못 찾음`)
 } else {
   picked = feed.events
-    .filter((e) => isPublishable(e) && !coveredIds.has(e.id))
+    .filter(
+      (e) =>
+        isPublishable(e) &&
+        !coveredIds.has(e.id) &&
+        !existing.some((i) => similarTitle(i.title, e.title, true)),
+    )
     .filter((e) => (e.importance ?? 0) >= 6 || (e.outletCount ?? 0) >= 10) // 해설할 만큼 큰 이슈만
     .sort(
       (a, b) =>
@@ -47,14 +56,20 @@ if (wanted) {
 const out = []
 for (const e of picked) {
   if (out.length >= MAX_NEW) break
-  const url = e._repUrl || e.imageSourceUrl
-  const main = await articleBody(url, e.id)
-  if (!main) continue
-  const other = e.articles.find((a) => a.url !== url && ['cons', 'prog'].includes(a.lean))
+  if (out.some((row) => similarTitle(row.title, e.title, true))) continue
+  const primary = await primaryBody(e)
+  if (!primary) continue
+  const { sourceUrl: url, text: main, sourceTitle, alternate } = primary
+  const other =
+    e.articles.find((a) => a.url !== url && ['cons', 'prog'].includes(a.lean)) ||
+    e.articles.find((a) => a.url !== url)
   const otherText = other ? await articleBody(other.url, e.id) : ''
   out.push({
     eventId: e.id,
-    sourceUrl: e._repUrl || e.imageSourceUrl,
+    sourceUrl: url,
+    sourceTitle,
+    alternate,
+    otherSourceUrl: otherText ? other.url : undefined,
     category: e.category,
     title: e.title,
     summary: e.summary || '',

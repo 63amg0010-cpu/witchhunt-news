@@ -1,9 +1,11 @@
 import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { data, repo, saveJson, readJson } from './lib-files.mjs'
 import { parseResults, validateResult } from './lib-quality.mjs'
+import { createEditor } from './lib-editor.mjs'
 import { run } from './lib-process.mjs'
 
 function prompt(rows, issues) {
@@ -25,13 +27,26 @@ export function classifyAI(output) {
     )
   )
     return 'ai_login'
+  if (/codex(?:.cmd)?.*(?:not recognized|찾을 수 없|아닙니다)/i.test(output)) return 'ai_missing'
   if (/usage limit|quota exceeded|insufficient_quota|out of credits/i.test(output)) return 'ai_quota'
   if (/model.+(?:not supported|not found|does not exist|unavailable for)|model_not_found/i.test(output))
     return 'ai_model'
   return 'ai_response'
 }
 
-async function ask(rows, issues, timeout) {
+export function editor(report) {
+  return createEditor({ call: callCodex, writePrompt: prompt, report })
+}
+export async function codexVersion() {
+  try {
+    const result = await run('codex', ['--version'], { timeout: 15000 })
+    return result.output.match(/codex(?:-cli)?\s+(\d+\.\d+\.\d+)/i)?.[1]
+  } catch {
+    return undefined
+  }
+}
+
+async function callCodex(input, model, timeout) {
   const dir = mkdtempSync(join(tmpdir(), 'witchhunt-ai-'))
   try {
     const result = await run(
@@ -42,14 +57,14 @@ async function ask(rows, issues, timeout) {
         '-s',
         'read-only',
         '-m',
-        'gpt-6.1-sol',
+        model,
         '-c',
         'model_reasoning_effort=medium',
         '-o',
         'answer.json',
         '-',
       ],
-      { cwd: dir, input: prompt(rows, issues), timeout },
+      { cwd: dir, input, timeout },
     )
     const path = join(dir, 'answer.json')
     // 명령이 시간 초과로 끝나도 이미 저장한 응답은 동일한 검증을 거친다.
@@ -68,11 +83,20 @@ async function ask(rows, issues, timeout) {
   }
 }
 
-const key = (row) => createHash('sha256').update(JSON.stringify(row)).digest('hex')
+const key = (row) =>
+  createHash('sha256')
+    .update('review-v2' + JSON.stringify(row))
+    .digest('hex')
 const idOf = (row) => row.eventId || row.id
+// 적용 직전 원문과 결과가 실제로 검수해 저장한 쌍과 같은지 한 번 더 확인한다.
+export function reviewedRows(issues, dir = data) {
+  const path = join(dir, issues ? 'issue-checkpoint.json' : 'summary-checkpoint.json')
+  const cache = existsSync(path) ? readJson(path) : {}
+  return (row, output) => isDeepStrictEqual(cache[key(row)], output)
+}
 // 4건씩 처리하고 빠진 항목만 더 작은 묶음으로 한 번 다시 요청한다.
 // 이미 완료된 응답은 원문까지 같은 경우에만 복구한다.
-export async function generate(rows, issues, { askAI = ask, dir = data } = {}) {
+export async function generate(rows, issues, { askAI = editor({}), dir = data } = {}) {
   const checkpoint = join(dir, issues ? 'issue-checkpoint.json' : 'summary-checkpoint.json')
   const target = join(dir, issues ? '_issue_out.json' : '_summaries.json')
   const previous = existsSync(checkpoint) ? readJson(checkpoint) : {}
@@ -104,7 +128,7 @@ export async function generate(rows, issues, { askAI = ask, dir = data } = {}) {
         stop = true
         break
       }
-      const response = await askAI(batch, issues, Math.min(left, issues ? 300000 : 240000))
+      const response = await askAI(batch, issues, Math.min(left, issues ? 360000 : 420000))
       attempts++
       let found = new Map()
       try {

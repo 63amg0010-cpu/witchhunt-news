@@ -1,6 +1,8 @@
+import { reviewedRows } from './lib-ai.mjs'
+import { sourceMatches } from './lib-article.mjs'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { verifyViews, isPrediction, sourceKey } from '../shared/feed.mjs'
+import { verifyViews, isPrediction } from '../shared/feed.mjs'
 import { parseResults } from './lib-quality.mjs'
 import { data, readJson, saveJson, comparisons, comparisonFile } from './lib-files.mjs'
 
@@ -10,18 +12,16 @@ const rows = readJson(join(data, '_articles.json'))
 if (!rows.length) process.exit(0)
 const results = parseResults(readFileSync(join(data, '_summaries.json'), 'utf8'), rows, false)
 const now = new Date().toISOString()
+const accepted = reviewedRows(false)
 const checked = comparisons()
 let count = 0
 for (const ev of feed.events) {
   const row = rows.find((r) => r.id === ev.id)
   const v = results.get(ev.id)
-  if (
-    !v ||
-    ev.title !== row.title ||
-    !sourceKey(row.sourceUrl) ||
-    sourceKey(row.sourceUrl) !== sourceKey(ev._repUrl || ev.imageSourceUrl)
-  )
-    continue
+  if (!v || !sourceMatches(row, ev)) continue
+  ev.summarySourceUrl = row.sourceUrl
+  if (process.env.WITCHHUNT_WORK && accepted(row, v)) ev.reviewVersion = 2
+  else delete ev.reviewVersion
   const { viewLeft, viewRight, issue, ...fields } = v
   Object.assign(ev, fields, { summarizedAt: now })
   delete ev.publicTake

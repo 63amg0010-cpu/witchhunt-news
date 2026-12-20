@@ -180,6 +180,7 @@ test(
         url = 'https://kbs.co.kr/old/' + i
       return {
         ...summary,
+        reviewVersion: 2,
         id: 'ev-' + i,
         title,
         _repUrl: url,
@@ -223,9 +224,12 @@ test(
       join(bin, 'codex'),
       `#!/usr/bin/env node
  const fs=require('fs')
+ if(process.argv.includes('--version')){console.log('codex-cli 0.160.0');process.exit(0)}
  const rows=JSON.parse(fs.readFileSync(0,'utf8').trim().split('\\n').at(-1))
  if(process.env.MODE==='login'){console.error('401 Unauthorized never-export-me');process.exit(1)}
- fs.writeFileSync('answer.json',JSON.stringify(Object.fromEntries(rows.map(r=>[r.id,${JSON.stringify(summary)}]))))
+ const draft={...${JSON.stringify(summary)},summary:'국회 교육위원회가 교원 보호법을 논의했다. 교사들이 지원을 요청했다.',background:'폭언 피해가 이어졌다. 교사들은 법 개정을 요구해 왔다.'}
+ const answer=rows[0].drafts?rows.flatMap(r=>r.drafts.map(d=>[d.key,{facts:true,people:true,numbers:true,context:true,readable:true,score:4,quote:r.source.text.slice(0,23)}])):rows.map(r=>[r.id,draft])
+ fs.writeFileSync('answer.json',JSON.stringify(Object.fromEntries(answer)))
  `,
       { mode: 0o755 },
     )
@@ -263,6 +267,13 @@ test(
     assert.equal(git('rev-parse', 'HEAD'), before)
     const success = start('ok')
     assert.equal(success.live, true)
+    assert.equal(success.model, 'gpt-6.1-sol')
+    assert.equal(success.comparison.ties, 1)
+    assert.equal(success.daily.runs, 2)
+    assert.equal(success.reviewed, 2)
+    assert.equal(success.codexVersion, undefined)
+    assert.equal(readJson(join(dir, '.pipeline/status.json')).codexVersion, '0.160.0')
+    assert.ok(readJson(join(dir, 'public/feed.json')).events.every((e) => e.reviewVersion === 2))
     assert.ok(success.summaries >= 1)
     assert.equal(git('status', '--porcelain'), '')
     assert.equal(git('ls-tree', '--name-only', 'origin/automation-status'), 'status.json')

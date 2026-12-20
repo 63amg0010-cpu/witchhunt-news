@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { existsSync, rmSync } from 'node:fs'
 import { repo, data, readJson, saveJson } from './lib-files.mjs'
-import { generate } from './lib-ai.mjs'
+import { generate, editor, codexVersion } from './lib-ai.mjs'
 import { isPublishable } from './lib-quality.mjs'
 import { publish, deploy, publication, git } from './lib-publish.mjs'
 import { record, reasonFor } from './lib-status.mjs'
@@ -28,6 +28,15 @@ function prepare() {
       .filter((p) => existsSync(p))
       .map(readJson)
       .sort((a, b) => Date.parse(b.generatedAt) - Date.parse(a.generatedAt))
+    // 이전 실행기에서 임시로 만든 미검수 해설은 가져오지 않는다. 기존 공개 해설은 보존한다.
+    if (file === issuesFile) {
+      const current = JSON.parse(git(['show', 'HEAD:' + issuesFile]))
+      const existing = new Set(current.issues.map((x) => x.createdAt + '|' + x.title))
+      const kept = candidates[0].issues.filter(
+        (i) => i.reviewVersion === 2 || existing.has(i.createdAt + '|' + i.title),
+      )
+      if (kept.length !== candidates[0].issues.length) candidates[0] = current
+    }
     saveJson(join(data, file), candidates[0])
   }
 }
@@ -35,16 +44,30 @@ function prepare() {
 async function work() {
   prepare()
   await step('build-feed', 900000)
-  const events = input(feedFile).events
+  report.codexVersion = await codexVersion()
+  const askAI = editor(report)
+  Object.assign(report, input('duplicate-counts.json'))
+  // 이전 방식으로 작성한 항목도 새 검수 절차를 통과할 때까지 공개 대상에서 뺀다.
+  const collected = input(feedFile)
+  const events = collected.events
+  for (const event of events) {
+    if (event.reviewVersion !== 2) {
+      delete event.background
+      delete event.views
+      delete event.summarizedAt
+    }
+  }
+  saveJson(join(data, feedFile), collected)
   report.collected = events.length
   report.stage = 'articles'
   await step('dump-articles', 720000)
+  Object.assign(report, input('body-counts.json'))
   const rows = input('_articles.json')
   report.requested = rows.length
   const needs = new Set(events.filter((e) => !isPublishable(e)).map((e) => e.id))
   if (needs.size && !rows.some((r) => needs.has(r.id))) throw Error('no_body')
   report.stage = 'summaries'
-  const ai = await generate(rows, false)
+  const ai = await generate(rows, false, { askAI })
   report.summaries = ai.count
   report.attempts = ai.attempts
   if (ai.reason) report.problems.push(ai.reason)
@@ -52,6 +75,7 @@ async function work() {
   if (ai.count) await step('apply-summaries')
   const feed = input(feedFile)
   report.ready = feed.events.filter(isPublishable).length
+  report.comparisons = feed.events.filter((e) => isPublishable(e) && e.views).length
   report.pending = feed.events.length - report.ready
   if (needs.size && !feed.events.some((e) => needs.has(e.id) && isPublishable(e))) throw Error('no_summary')
   report.stage = 'quality'
@@ -64,7 +88,7 @@ async function work() {
       await step('build-issues')
       const issues = input('_issue_in.json')
       report.issueRequests = issues.length
-      const result = await generate(issues, true)
+      const result = await generate(issues, true, { askAI })
       report.issues = result.count
       if (result.reason) report.problems.push(result.reason)
       if (result.count) await step('apply-issues')

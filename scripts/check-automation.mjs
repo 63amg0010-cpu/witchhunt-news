@@ -28,6 +28,44 @@ try {
     '해설 완료',
     status.issues ?? '-',
   )
+  if (status.model) console.log('이번 회차 기본 모델', status.model)
+  const c = status.comparison
+  if (c)
+    console.log(
+      '최근 모델 비교',
+      time(c.at),
+      c.baseline,
+      '과',
+      c.model,
+      c.unavailable
+        ? '비교 결과 없음'
+        : `두 초안 확보 ${c.paired}건, 기본 우세 ${c.baselineWins}건, 비교 우세 ${c.candidateWins}건, 동점 ${c.ties}건, 모두 탈락 ${c.neither}건`,
+    )
+  const d = status.daily
+  if (d) {
+    const pct = (n) => (n === null ? '대상 없음' : n + '%')
+    console.log(d.date, '한국 시간 누적', d.runs, '회 중 운영 반영', d.liveRuns, '회')
+    console.log(
+      '본문 수집률',
+      pct(d.bodyPct),
+      '요약 완료율',
+      pct(d.summaryPct),
+      '초안 검수 통과율',
+      pct(d.reviewPct),
+      '해설 완료율',
+      pct(d.issuePct),
+    )
+    console.log(
+      '대체 본문',
+      d.alternates,
+      '건, 중복 제거',
+      d.duplicates,
+      '건, 근거 부족 비교 제외',
+      d.viewsDropped,
+      '건',
+    )
+    if (d.warnings.length) console.warn('일일 점검', d.warnings.join(', '))
+  }
   if (status.state !== 'ok') warn(status.problems.join(', '))
   if (late(status.finishedAt)) warn('9시간 넘게 실행 소식이 없습니다.')
 } catch (e) {
@@ -42,6 +80,9 @@ try {
     ['feed', 'issues'].map((name) => read(raw + 'master/public/' + name + '.json')),
   )
   const count = feed.events.filter(isPublishable).length
+  const verified = feed.events.filter((e) => e.reviewVersion === 2 && isPublishable(e)).length
+  console.log('별도 AI 검수 완료', verified, '건')
+  if (verified !== feed.events.length) warn('이전 방식으로 작성된 기사가 남아 있습니다.')
   console.log('GitHub 수집 시각 (한국 시간)', time(feed.generatedAt))
   console.log('요약 기준 통과 / 전체', count, '/', feed.events.length)
   if (count < 20 || count !== feed.events.length) warn('요약 품질 기준 미달')

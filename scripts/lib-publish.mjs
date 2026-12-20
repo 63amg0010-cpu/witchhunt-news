@@ -46,6 +46,7 @@ export async function matchesLive(feed, issues) {
 }
 
 export async function deploy(feed, issues) {
+  if (feed.events.some((e) => e.reviewVersion !== 2)) throw Error('review_failed')
   if (await matchesLive(feed, issues)) return
   // 배포에는 Git이 추적하는 파일만 사용한다. 로컬 로그·기사 원문·인증 파일은 복사하지 않는다.
   const link = join(repo, '.vercel', 'project.json')
@@ -87,6 +88,7 @@ export async function deploy(feed, issues) {
 export async function publish(report) {
   const full = readJson(join(data, 'public/feed.json'))
   const feed = publication(full)
+  if (feed.events.some((e) => e.reviewVersion !== 2)) throw Error('review_failed')
   const issues = readJson(join(data, 'public/issues.json'))
   if (!Array.isArray(issues.issues)) throw Error('invalid_issues')
   report.ready = feed.events.length

@@ -580,7 +580,11 @@ async function main() {
     const p = e.publishedAt ? Date.parse(e.publishedAt) : NaN
     return !Number.isNaN(p) && Date.now() - p > maxAgeMs(e)
   }
-  const merged = mergeEvents([...all, ...oldEvents])
+  const combined = mergeEvents([...all, ...oldEvents])
+  if (process.env.WITCHHUNT_WORK) {
+    saveJson(join(ROOT, 'duplicate-counts.json'), { duplicates: all.length + oldEvents.length - combined.length })
+  }
+  const merged = combined
     .filter((e) => !e.firstSeen || Date.parse(e.firstSeen) >= Date.now() - maxAgeMs(e)) // 오래 머문 사건 정리
     .filter((e) => !tooOld(e)) // 기사가 너무 오래된 건 제외
     .sort((a, b) => (b.outletCount || 0) - (a.outletCount || 0))

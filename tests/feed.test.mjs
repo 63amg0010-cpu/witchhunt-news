@@ -89,7 +89,7 @@ test('격리된 파일에서 수집 → 비교 → 해설까지 원문 주소가
         }))
         return Response.json({items})
       }
-      return new Response('<html><article>'+'국회 교육위원회가 교원 보호를 위한 대책을 논의했다. '.repeat(6)+'</article></html>')
+      return new Response('<html><article>'+u.hostname+' 국회 교육위원회가 교원 보호를 위한 대책을 논의했다. '.repeat(6)+'</article></html>')
     }
   `)
   const run = name => execFileSync(process.execPath, ['--import','./offline.mjs','scripts/'+name+'.mjs'],{cwd:root})
@@ -114,4 +114,12 @@ test('격리된 파일에서 수집 → 비교 → 해설까지 원문 주소가
   const next=read('public/feed.json').events[0]
   assert.equal(next.id,e.id)
   assert.equal(next.views.left.sourceUrl,after.views.left.sourceUrl)
+})
+
+test('같은 쟁점의 후속 표결이나 집계가 달라졌으면 별도 사건으로 남긴다', () => {
+  for (const [one, two] of [['가결','부결'],['12억원','13억원']]) {
+    const a = event([article('한겨레', 51, '국회 교육위원회 교원 보호 추가 예산안 '+one)])
+    const b = event([article('서울경제', 52, '국회 교육위원회 교원 보호 추가 예산안 '+two)])
+    assert.equal(mergeEvents([a,b]).length,2)
+  }
 })

@@ -21,6 +21,8 @@ export function summaryBroken(ev) {
   const s = clean(ev.summary)
   return !korean(s) || !/[.!?]$/.test(s) || /(?:\.\.\.|…|⋯)[.!?]?$/.test(s) || s !== ev.summary
 }
+export const editorialNoise =
+  /(?:제공된|제공받은|주어진|제공)\s*(?:자료|기사|본문|원문|텍스트|내용|정보|뉴스)|(?:본문|원문)(?:만으로|에서는|에는|을 참고)|(?:자료|정보)가 부족|(?:AI|인공지능)로서|무단\s*전재|기자\s*프로필|구독자 전용|프리미엄 콘텐츠|기사\s*제보/i
 export function isPublishable(ev) {
   const b = clean(ev.background)
   return (
@@ -29,6 +31,7 @@ export function isPublishable(ev) {
     korean(b) &&
     !summaryBroken({ summary: b }) &&
     b !== ev.summary &&
+    !editorialNoise.test(ev.summary + ' ' + b) &&
     Number.isInteger(ev.importance) &&
     ev.importance >= 1 &&
     ev.importance <= 10 &&

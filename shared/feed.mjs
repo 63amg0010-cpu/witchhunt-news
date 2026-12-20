@@ -1,4 +1,5 @@
 // 뉴스 수집기와 브라우저가 같은 기준으로 원문을 대조한다.
+import { differentOutcome, similarTitle } from './topics.mjs'
 import { outlets } from './outlets.mjs'
 
 export function isPrediction(title, summary = '') {
@@ -108,7 +109,7 @@ function signature(e) {
   for (const title of texts) {
     for (let i = 0; i <= title.length - 4; i++) pieces.add(title.slice(i, i+4))
   }
-  return { urls, texts, pieces, primary: titles[0], date: Date.parse(e.publishedAt) }
+  return { urls, texts, pieces, raw: e.title, primary: titles[0], date: Date.parse(e.publishedAt) }
 }
 function overlap(a, b) {
   let shared = 0
@@ -118,9 +119,11 @@ function overlap(a, b) {
 function sameEvent(a, b) {
   if (overlap(a.urls, b.urls) >= 2) return true
   if (Math.abs(a.date - b.date) > 36 * 3600000) return false
+  if (differentOutcome(a.raw, b.raw)) return false
   if (a.primary.length >= 12 && a.primary === b.primary) return true
   if (overlap(a.texts, b.texts) >= 2) return true
   const n = Math.min(a.pieces.size, b.pieces.size)
+  if (a.primary.slice(0, 3) === b.primary.slice(0, 3) && n >= 4 && similarTitle(a.raw,b.raw)) return true
   if (n < 8) return false
   const shared = overlap(a.pieces, b.pieces)
   const sharedMain = Array.from({length: a.primary.length - 3}, (_, i) => a.primary.slice(i,i+4)).filter(t => b.primary.includes(t)).length

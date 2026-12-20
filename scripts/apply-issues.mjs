@@ -1,13 +1,16 @@
+import { reviewedRows } from './lib-ai.mjs'
+import { uniqueIssues } from '../shared/topics.mjs'
+import { sourceMatches } from './lib-article.mjs'
 // =====================================================================
 // AI가 쓴 이슈 해설(_issue_out.json)을 public/issues.json에 합친다.
 //   - 새 해설은 앞에, 기존 해설은 뒤에 (최신순)
-//   - 오래된 해설(KEEP_DAYS 초과)은 자동 정리, 최대 MAX_KEEP건 유지
+//   - 오래된 해설(3일 초과)은 자동 정리, 최대 8건 유지
 //   - AI가 한글을 '?'로 깨서 저장한 경우는 적용하지 않는다(안전망)
 // =====================================================================
 import { readFileSync, existsSync } from 'node:fs'
 import { data as ROOT, repo, readJson, saveJson } from './lib-files.mjs'
 import { parseResults, isPublishable } from './lib-quality.mjs'
-import { linkedEvent, sourceKey, issueSource } from '../shared/feed.mjs'
+import { linkedEvent, issueSource } from '../shared/feed.mjs'
 import { join } from 'node:path'
 
 // 해설 썸네일 우선순위:
@@ -30,8 +33,6 @@ for (const e of readJson(join(ROOT, 'public', 'feed.json')).events) {
     feedImages[e.id] = { imageUrl: e.imageUrl, imageSourceUrl: e.imageSourceUrl }
   }
 }
-const KEEP_DAYS = 3 // 해설은 뉴스보다 오래 유효(이슈는 며칠 감)
-const MAX_KEEP = 8
 
 const issuesPath = join(ROOT, 'public', 'issues.json')
 const outPath = join(ROOT, '_issue_out.json')
@@ -40,6 +41,7 @@ const rows = [...input.values()]
 if (!rows.length) process.exit(0)
 const incoming = [...parseResults(readFileSync(outPath, 'utf8'), rows, true).values()]
 const NOW = new Date().toISOString()
+const accepted = reviewedRows(true)
 const fresh = incoming
   .filter((x) => {
     const row = input.get(x.eventId)
@@ -48,14 +50,17 @@ const fresh = incoming
       row &&
       ev &&
       isPublishable(ev) &&
-      row.title === ev.title &&
-      sourceKey(row.sourceUrl) &&
-      sourceKey(row.sourceUrl) === sourceKey(ev._repUrl || ev.imageSourceUrl)
+      sourceMatches(row, ev) &&
+      (!process.env.WITCHHUNT_WORK || accepted(row, x)) &&
+      (!row.otherText ||
+        (row.otherSourceUrl !== row.sourceUrl && ev.articles.some((a) => a.url === row.otherSourceUrl)))
     )
   })
   .map((x) => ({
     ...x,
     sourceUrl: input.get(x.eventId).sourceUrl,
+    supportingSourceUrl: input.get(x.eventId).otherSourceUrl,
+    reviewVersion: process.env.WITCHHUNT_WORK ? 2 : undefined,
     terms: x.terms || [],
     createdAt: NOW,
     ...(feedImages[x.eventId] || {}), // ② 연결된 사건의 대표 사진
@@ -79,8 +84,7 @@ for (const issue of [...fresh, ...existing]) {
 }
 
 // 오래된 것 정리 + 개수 제한
-const cutoff = Date.now() - KEEP_DAYS * 24 * 60 * 60 * 1000
-const kept = merged.filter((x) => !x.createdAt || Date.parse(x.createdAt) >= cutoff).slice(0, MAX_KEEP)
+const kept = uniqueIssues(merged)
 
 saveJson(issuesPath, { generatedAt: NOW, issues: kept })
 console.log(

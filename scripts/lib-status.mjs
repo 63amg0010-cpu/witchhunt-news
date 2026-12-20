@@ -1,5 +1,7 @@
 import { join } from 'node:path'
 import { saveJson, repo } from './lib-files.mjs'
+import { daily, counters } from './lib-daily.mjs'
+import { models } from './lib-editor.mjs'
 import { git } from './lib-publish.mjs'
 
 // 공개 저장소에는 정해진 상태 코드와 숫자만 기록한다. 예외 메시지와 실행 로그는 제외한다.
@@ -14,6 +16,8 @@ export const reasons = {
   ai_model: '모델 사용 가능 여부 확인 필요',
   ai_quota: 'Codex 사용량 제한',
   ai_timeout: 'AI 시간 초과',
+  ai_quality: '기사 품질 기준 미달',
+  review_failed: '별도 AI 검수 응답 실패',
   ai_response: 'AI 응답 누락 또는 형식 오류',
   summaries: '요약 처리 실패',
   no_summary: '신규 요약 적용 실패',
@@ -44,18 +48,17 @@ export function statusSnapshot(report) {
     github: !!report.github,
     live: !!report.live,
   }
-  for (const k of [
-    'collected',
-    'requested',
-    'summaries',
-    'issueRequests',
-    'issues',
-    'attempts',
-    'ready',
-    'published',
-    'pending',
-  ]) {
-    if (Number.isSafeInteger(report[k])) result[k] = report[k]
+  for (const k of [...counters, 'collected', 'attempts', 'ready', 'published', 'pending', 'comparisons']) {
+    if (Number.isSafeInteger(report[k]) && report[k] >= 0) result[k] = report[k]
+  }
+  if (models.includes(report.model)) result.model = report.model
+  const c = report.comparison
+  if (c && models.includes(c.model)) {
+    result.comparison = { model: c.model, unavailable: c.unavailable === true }
+    if (models.includes(c.baseline)) result.comparison.baseline = c.baseline
+    for (const key of ['at', 'sample', 'paired', 'baselineWins', 'candidateWins', 'ties', 'neither']) {
+      if (Number.isSafeInteger(c[key])) result.comparison[key] = c[key]
+    }
   }
   result.problems = [
     ...new Set(report.problems.filter((p) => Object.hasOwn(reasons, p)).map((p) => reasons[p])),
@@ -64,7 +67,9 @@ export function statusSnapshot(report) {
 }
 export function record(report) {
   const status = statusSnapshot(report)
-  saveJson(join(repo, '.pipeline', 'status.json'), status)
+  status.daily = daily(status)
+  // 설치 버전은 노트북 안에서만 보관한다.
+  saveJson(join(repo, '.pipeline', 'status.json'), { ...status, codexVersion: report.codexVersion })
   console.log(JSON.stringify(status))
   // 독립된 기록을 만들어 master에 불필요한 배포나 병합을 일으키지 않는다.
   const ref = 'refs/heads/automation-status'
