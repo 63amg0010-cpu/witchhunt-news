@@ -53,21 +53,30 @@ if (wanted) {
       (a, b) =>
         (b.importance ?? 0) * 10 + (b.outletCount ?? 0) - ((a.importance ?? 0) * 10 + (a.outletCount ?? 0)),
     )
-    .slice(0, MAX_NEW * 3)
+    .slice(0, MAX_NEW * 5)
 }
 
 const out = []
 for (const e of picked) {
-  if (out.length >= MAX_NEW * 2 || Number(process.env.WITCHHUNT_STEP_END) - Date.now() < 20000) break
+  if (out.length >= MAX_NEW * 3 || Number(process.env.WITCHHUNT_STEP_END) - Date.now() < 20000) break
   if (out.some((row) => similarTitle(row.title, e.title, true))) continue
   const primary = await primaryBody(e)
-  if (!primary) continue
+  if (!primary || (!wanted && issueStrength({ mainText: primary.text }) < 600)) continue
   const { sourceUrl: url, text: main, sourceTitle, alternate } = primary
   const related = e.articles.filter((a) => a.url !== url && sameSubject(e.title, a.title))
-  const other = related.find((a) => ['cons', 'prog'].includes(a.lean)) || related[0]
-  const otherText = other ? await articleBody(other.url, e.id) : ''
+  let other,
+    otherText = ''
+  for (const a of related.slice(0, 3)) {
+    if (Number(process.env.WITCHHUNT_STEP_END) - Date.now() < 15000) break
+    const t = await articleBody(a.url, e.id)
+    if (t && t !== main) {
+      other = a
+      otherText = t
+      break
+    }
+  }
   out.push({
-    editorialVersion: 3,
+    editorialVersion: 4,
     dates: primary.dates,
     otherDates: dateMap(otherText, other?.publishedAt),
     eventId: e.id,

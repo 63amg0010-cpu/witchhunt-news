@@ -1,5 +1,5 @@
 import { isPublishable } from './lib-quality.mjs'
-import { isPrediction } from '../shared/feed.mjs'
+import { isPrediction, sourceKey, sameStatement } from '../shared/feed.mjs'
 
 export const categories = ['정치', '경제', '사회', '국제', '주식', '크립토', '예측시장']
 export const minimum = 20
@@ -50,6 +50,31 @@ export function refill(events, reserve, now = Date.now()) {
   }
 }
 
+export function candidateOrder(missing, counts) {
+  const queue = prioritize(
+    [...missing].sort((a, b) => Number(!!b.summarySourceUrl) - Number(!!a.summarySourceUrl)),
+    counts,
+  )
+  const chosen = new Set()
+  // 빈 분야의 두 번째 후보는 우선 처리하되 다른 분야의 첫 후보를 밀어내지 않는다.
+  for (let turn = 0; turn < 2; turn++)
+    for (const category of categories) {
+      if (counts[category]) continue
+      const ev = queue.find((e) => e.category === category && !chosen.has(e))
+      if (ev) chosen.add(ev)
+    }
+  return [...chosen, ...queue.filter((e) => !chosen.has(e))]
+}
+export function duplicateSource(a, b) {
+  const url = sourceKey(a.sourceUrl)
+  if (url && url === sourceKey(b.sourceUrl)) return true
+  const normalize = (s) => s.replace(/\s+/g, '')
+  if (a.text.length >= 100 && normalize(a.text) === normalize(b.text)) return true
+  return (
+    Math.abs(Date.parse(a.publishedAt) - Date.parse(b.publishedAt)) <= 4 * 3600000 &&
+    sameStatement(a.sourceTitle, b.sourceTitle)
+  )
+}
 export function issueStrength(row) {
   const text = row.mainText
   const distinct = new Set(text.split(/(?<=[.!?])\s+/).filter((s) => s.length >= 12))

@@ -17,10 +17,9 @@ function score(a, b) {
   const common = [...x].filter((t) => y.has(t)).length
   return common >= 4 ? common / Math.min(x.size, y.size) : 0
 }
-export function pickContrast(event) {
+export function contrastPairs(event, checked = []) {
   const candidates = (event.articles || []).filter((a) => sourceKey(a.url) && a.outlet)
-  let best = 0,
-    pair = {}
+  const pairs = []
   for (const left of candidates.filter((a) => a.lean === 'prog')) {
     const x = score(event.title, left.title)
     if (x < 0.23) continue
@@ -30,11 +29,40 @@ export function pickContrast(event) {
       const y = score(event.title, right.title),
         z = score(left.title, right.title)
       if (y < 0.23 || z < 0.28) continue
-      if (x + y + 2 * z > best) {
-        best = x + y + 2 * z
-        pair = { left, right }
-      }
+      if (checked.some((url, i) => i % 2 === 0 && url === left.url && checked[i + 1] === right.url)) continue
+      pairs.push({ left, right, rank: x + y + 2 * z })
     }
   }
-  return pair
+  return pairs.sort((a, b) => b.rank - a.rank).map(({ left, right }) => ({ left, right }))
+}
+export function pickContrast(event) {
+  return contrastPairs(event)[0] || {}
+}
+const clean = (s) => s.replace(/[^가-힣a-zA-Z0-9]/g, '')
+export function distinctBodies(a, b) {
+  const x = clean(a),
+    y = clean(b)
+  if (x === y) return false
+  if (Math.min(x.length, y.length) < 100) return true
+  const grams = (s) => new Set(Array.from({ length: s.length - 6 }, (_, i) => s.slice(i, i + 7)))
+  const u = grams(x),
+    v = grams(y)
+  const shared = [...u].filter((g) => v.has(g)).length
+  return shared / Math.min(u.size, v.size) < 0.86
+}
+export async function readContrast(pairs, get, counts) {
+  let missing = false
+  for (const [i, { left, right }] of pairs.slice(0, 3).entries()) {
+    if (i && Number(process.env.WITCHHUNT_STEP_END) - Date.now() < 45000) break
+    const [a, b] = await Promise.all([get(left), get(right)])
+    if (!a.text || !b.text) {
+      missing = true
+      continue
+    }
+    if (!distinctBodies(a.text, b.text)) continue
+    if (i) counts.alternatePairs++
+    counts.viewPairs++
+    return { left: a, right: b }
+  }
+  counts.contrastStats[missing ? 'missingBody' : 'sameBody']++
 }

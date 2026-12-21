@@ -67,6 +67,7 @@ export function instructions(row) {
   ) {
     info.cohort = '첫 문장에 기준 연도와 당시 대상 집단, 요약에 추적 종료 시점 및 비교 기준 명시'
   }
+  if (row.closing) info.close = '해당 종목·지수 마감 수치만 사용하고 제목과 첫 문장에 마감임을 명시'
   if (row.followup) info.latest = '후속 본문의 확인된 진행 상황으로 쓰고 이전의 예고 시제를 반복하지 않기'
   return info
 }
@@ -83,6 +84,10 @@ export function readerProblems(row, copy) {
   const subject = (row?.title || '') + ' ' + headline
   const info = row ? instructions(row) : {}
   const first = main[0] || ''
+  if (info.close) {
+    if (!/마감|종가/.test(headline)) flag('headline.0', 'market_time')
+    if (!closed.test(first) || /오전|장중|장\s*초반/.test(first)) flag('summary.0', 'market_time')
+  }
   if (info.latest) {
     for (const [key, text] of [
       ['headline.0', headline],
@@ -146,6 +151,17 @@ export function readerProblems(row, copy) {
         (/고소득/.test(headline) && !/고소득/.test(first)))
     )
       flag('summary.0', 'cohort')
+  }
+  if (row?.editorialVersion === 4) {
+    if (
+      /조사|응답/.test(source) &&
+      /주요 이유|이유로는|이유로 .*꼽/.test(source) &&
+      /조사|전망|설문/.test(subject) &&
+      !/이유|배경|때문|꼽|요인|우려|원인|영향|근거로/.test(all)
+    )
+      flag('summary.' + (main.length - 1), 'missing_reason')
+    if (/저소득|고소득/.test(subject) && /중위소득/.test(source) && !/중위\s*소득/.test(all))
+      flag('background.0', 'definition')
   }
   const seen = []
   for (const [field, lines] of [

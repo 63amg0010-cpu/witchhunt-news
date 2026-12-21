@@ -1,3 +1,4 @@
+import { staleQuote, closingFor, hasClosingProof } from './lib-closing.mjs'
 import { followups, confirmsFollowup, unrelated } from '../shared/story.mjs'
 import { fromSource } from './lib-dates.mjs'
 import { fetchRetry, sleep } from './lib-fetch.mjs'
@@ -39,13 +40,13 @@ function bodyBlocks(html) {
     const skip =
       top?.skip ||
       /^(?:nav|header|footer|aside|figure|figcaption|form|button|video|picture|table)$/.test(tag) ||
-      /copyright|promotion|banner|dablewidget|related|relation\b|recommend|reporter|byline|imgfloating|caption|article_report|(?:^|[ _-])(?:ad\d*|ads|sns|share|comment|photo|video)(?:$|[ _-])/i.test(
+      /prev-next-links|mainnews[_-]add|copyright|promotion|banner|dablewidget|outbrain|taboola|ranking[_-]?news|ai[_-]?summary|popular[_-]?news|top[_-]?news|more[_-]?news|hot[_-]?news|recommendation|related|relation\b|recommend|reporter|byline|imgfloating|caption|article_report|(?:^|[ _-])(?:ad\d*|ads|sns|share|comment|photo|video)(?:$|[ _-])/i.test(
         labels,
       )
     let block = top?.block
     const priority = /itemprop\s*=\s*["']?articleBody/i.test(attrs)
       ? 4
-      : /(?:^|\s)(?:newsviewcont|news_body|article-body-text|main_text|articlebodycontent|dic_area|view_content|article[_-]?(?:body|text|content)|news[_-]?(?:body|text|contents))(?:\s|$)/i.test(
+      : /(?:^|\s)(?:cont_newstext|detail-body|newsviewcont|news_body|article-body-text|main_text|articlebodycontent|dic_area|view_content|article[_-]?(?:body|text|content)|news[_-]?(?:body|text|contents))(?:\s|$)/i.test(
             labels,
           )
         ? 3
@@ -62,14 +63,56 @@ function bodyBlocks(html) {
   }
   return blocks.sort((a, b) => b.priority - a.priority)
 }
+// 광고와 다른 기사는 잘라내고 같은 본문이 모바일·데스크톱 양쪽에 있을 때 한 번만 남긴다.
+export function cleanBody(text) {
+  // 일부 방송사는 메뉴 앞뒤에 같은 본문을 두 번 싣는다. 두 번째 사본에서 공통 도입부를 찾아 메뉴만 제거한다.
+  if (/읽어주기 기능/.test(text) && text.includes('▷ 카카오톡')) {
+    const [first, footer] = text.split('▷ 카카오톡')
+    const tail = footer.split('실시간 뜨거운')[0]
+    const end = first.trim()
+    const at = tail.lastIndexOf(end.slice(-80))
+    if (at >= 0) {
+      let n = 80
+      while (n < end.length && n < at + 80 && tail[at + 79 - n] === end[end.length - 1 - n]) n++
+      if (n >= 160) text = end.slice(-n)
+    }
+  }
+  const body = text
+    .replace(/&(?:lsquo|rsquo);/gi, "'")
+    .replace(/&(?:ldquo|rdquo);/gi, '"')
+    .replace(/^.{0,700}?AI가 자동 생성한 요약으로 정확하지 않을 수 있어요[.!]?\s*/, '')
+    .replace(
+      /(?:▷\s*카카오톡\s*[:：]|실시간 뜨거운 관심을 받는 뉴스|실시간 뜨거운 관심을 받고 있는 뉴스|©['"‘“]?5개국어|\[.{1,35}생성형 AI가 함께 작성한 기사|기사 반응 MBTI 확인).*/,
+      '',
+    )
+    .replace(
+      /구글에서 (?:선호하는 매체로 추가|[가-힣]+ 먼저 보기)|읽어주기 기능은 [^.]{1,80}있습니다\./g,
+      ' ',
+    )
+    .replace(/\s+/g, ' ')
+    .trim()
+  const seen = new Set()
+  return body
+    .split(/(?<=[.!?])\s+/)
+    .filter((line) => {
+      const key = line.replace(/\s+/g, '')
+      if (key.length < 12) return true
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+    .join(' ')
+    .trim()
+}
 function readable(raw) {
   const lines = decodeEntities(raw)
     .split(/\n/)
     .map((s) => s.trim().replace(/\s+/g, ' '))
   const parts = []
+  const seen = new Set()
   for (const line of lines) {
     if (
-      /^(?:무단 전재|저작권자|관련\s*기사|많이 본|Copyright|ⓒ|▶\s*관련|기자 프로필|[※■]?\s*기사\s*제보)/i.test(
+      /^(?:무단 전재|저작권자|■\s*제보하기|관련\s*기사|많이 본|Copyright|ⓒ|▶\s*관련|기자 프로필|[※■]?\s*기사\s*제보)/i.test(
         line,
       )
     )
@@ -79,21 +122,32 @@ function readable(raw) {
       /^(?:▲|광고|로그인|구독하기|사진[ =]|영상취재|영상편집|\[사진)|@\w+\.[a-z]+$/i.test(line)
     )
       continue
+    if (
+      /^(?:▷|☞|▶|실시간 인기|추천 뉴스|추천 기사|함께 읽|관련 뉴스|구글에서|AI 요약|입력\s*\d{4}|등록\s*\d{4})/.test(
+        line,
+      ) &&
+      line.length < 120
+    )
+      continue
+    if (seen.has(line)) continue
+    seen.add(line)
     parts.push(line)
   }
-  const value = parts
-    .join(' ')
-    .replace(/\s+/g, ' ')
-    .replace(
-      /\s+(?:[\w.+-]+@[\w.-]+|URL이 복사되었습니다|◎공감언론|\[email protected\]|[<\[]?(?:Copyright|저작권자|ⓒ)|All rights reserved|무단\s*전재).{0,240}$/i,
-      '',
-    )
-    .replace(/^\[[^\]]{2,26} 기자\]\s*/, '')
-    .replace(
-      /\s+(?:\((?:영상취재|사진=)|연합뉴스TV 기사문의|\[\s*[^\]]{1,25} 기자 \/|\[ⓒ|[가-힣]{2,5} 기자\([^)]*@).*$/,
-      '',
-    )
-    .trim()
+  const value = cleanBody(
+    parts
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .replace(
+        /\s+(?:[\w.+-]+@[\w.-]+|URL이 복사되었습니다|◎공감언론|\[email protected\]|[<\[]?(?:Copyright|저작권자|ⓒ)|All rights reserved|무단\s*전재).{0,240}$/i,
+        '',
+      )
+      .replace(/^\[[^\]]{2,26} 기자\]\s*/, '')
+      .replace(
+        /\s+(?:\((?:영상취재|사진=)|연합뉴스TV 기사문의|\[\s*[^\]]{1,25} 기자 \/|\[ⓒ|[가-힣]{2,5} 기자\([^)]*@).*$/,
+        '',
+      )
+      .trim(),
+  )
   if (
     value.length < 100 ||
     !/[가-힣]{2}/.test(value) ||
@@ -128,25 +182,31 @@ export function extractBody(html) {
   return ''
 }
 
-export async function primaryBody(ev, get = articleBody) {
+export async function primaryBody(ev, get = articleBody, now = Date.now()) {
   const verified = ev.articles?.find((a) => a.url === ev.summarySourceUrl)
   const url = verified?.url || ev._repUrl || ev.imageSourceUrl
   // 같은 사건의 진행 사실은 더 늦게 발행된 원문 본문에서 확인한다.
-  const newer = followups(ev)
+  const closing = staleQuote(ev, now)
+  const newer = closing
+    ? (ev.articles || [])
+        .filter((a) => closingFor(ev, a))
+        .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+    : followups(ev)
   for (const a of newer.slice(0, 2)) {
     const text = await get(a.url, ev.id)
-    if (text && confirmsFollowup(ev, text)) {
+    if (text && (closing ? hasClosingProof(ev, text) : confirmsFollowup(ev, text))) {
       return {
         sourceUrl: a.url,
         sourceTitle: a.title,
         text,
         alternate: true,
         followup: true,
+        ...(closing ? { closing: true } : {}),
         ...fromSource(text, a.publishedAt),
       }
     }
   }
-  if (newer.length) return null
+  if (closing || newer.length) return null
   const original = await get(url, ev.id)
   if (original) {
     const article = [...(ev.articles || []), ...(ev.history || [])].find(

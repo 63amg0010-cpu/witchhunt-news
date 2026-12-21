@@ -1,3 +1,4 @@
+import { focus } from './lib-depth.mjs'
 import { draftSchema } from './lib-draft-format.mjs'
 import { updated, evidenceUnits } from './lib-copy.mjs'
 import { patchPrompt, patchDraft, repairPlan } from './lib-repair.mjs'
@@ -185,7 +186,7 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
     // 원문은 기사마다 한 번만 전송한다.
     const packed = rows
       .map((row) => ({
-        source: row,
+        source: row.editorialVersion === 4 ? { ...row, focus: focus(row) } : row,
         drafts: options
           .filter((x) => x.row === row)
           .map((x) => ({ key: x.key, copy: x.v, ...(updated(row) ? { units: evidenceUnits(x.v) } : {}) })),

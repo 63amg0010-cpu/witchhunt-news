@@ -1,3 +1,4 @@
+import { editionStats } from './lib-depth.mjs'
 import { needsRewrite, hold, inspectEdition } from './lib-edition.mjs'
 import { advisory } from './lib-monitor.mjs'
 import { refill, supply, categoryCounts } from './lib-supply.mjs'
@@ -137,6 +138,7 @@ async function work() {
   }
   Object.assign(report, supply(feed.events))
   report.ready = feed.events.filter(isPublishable).length
+  Object.assign(report, editionStats(feed.events, feed.summarizedAt))
   report.comparisons = feed.events.filter((e) => isPublishable(e) && e.views).length
   report.pending = feed.events.length - report.ready
   if (needs.size && !feed.events.some((e) => needs.has(e.id) && isPublishable(e))) throw Error('no_summary')
@@ -151,13 +153,20 @@ async function work() {
     try {
       await step('build-issues', Math.min(3 * minute, editingBy - Date.now() - 2 * minute))
       const issues = input('_issue_in.json')
+      report.issueTarget = 2
       report.issueRequests = issues.length
       const backups = input('issue-reserve.json')
       const result = await generate(issues, true, { askAI, report, extend: () => backups.splice(0, 1) })
       report.issueAttempts = result.attempts
-      report.issues = result.count
+      report.issues = 0
       if (result.reason) report.problems.push(result.reason)
-      if (result.count) await step('apply-issues')
+      if (result.count) {
+        const prior = new Set(input(issuesFile).issues.map((x) => x.createdAt + '|' + x.title))
+        await step('apply-issues')
+        report.issues = input(issuesFile).issues.filter((x) => !prior.has(x.createdAt + '|' + x.title)).length
+      }
+      if (report.issueRequests && report.issues < report.issueTarget && !result.reason)
+        report.problems.push('issue_shortfall')
     } catch (error) {
       report.problems.push(reasonFor(error, 'issues'))
     }

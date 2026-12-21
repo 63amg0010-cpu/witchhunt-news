@@ -92,10 +92,42 @@ try {
       '실제 표시',
       status.comparisons ?? '-',
     )
-  if (status.context?.lifeRepeated)
+  if (status.detailCount)
+    console.log(
+      '새 상세 요약',
+      status.detailCount,
+      '건, 평균',
+      status.meanSummary,
+      '자, 배경',
+      status.meanBackground,
+      '자, 합계',
+      status.meanDetail,
+      '자',
+    )
+  if (status.issueTarget)
+    console.log(
+      '해설 반영 / 목표',
+      status.issues ?? 0,
+      '/',
+      status.issueTarget,
+      '후보 요청',
+      status.issueRequests,
+    )
+  if (status.staleQuotesHeld != null)
+    console.log(
+      '장중 기사 보류',
+      status.staleQuotesHeld,
+      '중복 본문 생략',
+      status.duplicateBodies ?? 0,
+      '대체 매체 쌍 확보',
+      status.alternatePairs ?? 0,
+    )
+  if (status.context?.lifeRepeated || status.context?.lifeRetryTargets)
     console.log(
       '생활 영향 반복',
       status.context.lifeRepeated,
+      '재작성 대상',
+      status.context.lifeRetryTargets ?? status.context.lifeRepeated,
       '재작성 승인',
       status.context.lifeRewritten || 0,
     )

@@ -350,7 +350,7 @@ test('마감 보도는 같은 거래일의 실제 종가 본문이 있어야 한
   const e = { ...event(a.title, [a, b, next]), summary: '코스닥은 장중 상승했다.' }
   assert.deepEqual(followups(e), [b])
   assert.equal(await primaryBody(e, async () => '거래소가 종가 예상치를 발표했다.'), null)
-  assert.equal((await primaryBody(e, async () => '코스닥이 상승 마감했다.')).sourceUrl, b.url)
+  assert.equal((await primaryBody(e, async () => '코스닥이 1% 상승 마감했다.')).sourceUrl, b.url)
 })
 test('후속 본문에 조사 예정과 조사 진행, 개관 예고와 개관 완료를 구별한다', async () => {
   for (const [before, after, wrong] of [

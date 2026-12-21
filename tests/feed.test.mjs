@@ -89,7 +89,7 @@ test('격리된 파일에서 수집 → 비교 → 해설까지 원문 주소가
         }))
         return Response.json({items})
       }
-      return new Response('<html><article>'+u.hostname+' 국회 교육위원회가 교원 보호를 위한 대책을 논의했다. '.repeat(6)+'</article></html>')
+      return new Response('<html><article>'+u.hostname+(u.hostname==='hani.co.kr'?' 교원 보호에 대한 현장의 요구와 피해 신고 절차가 논의됐다. 교사들은 상담 지원 창구 확대가 시급하다고 강조했다. ':' 학교 예산과 지자체 지원 계획에 초점을 맞췄다. 교육 예산의 편성 절차도 쟁점으로 다뤄졌다. ')+' 국회 교육위원회가 교원 보호를 위한 대책을 논의했다. 학교 현장에서 교사들이 보호 제도를 마련해 달라고 요청했다. 교육청은 피해 신고 창구를 마련했다. 학생과 학부모도 회의에 참여했다. 위원회는 추가 의견을 들을 예정이다. 후속 대책은 다음 회의에서 다시 논의한다. '+'</article></html>')
     }
   `)
   const run = name => execFileSync(process.execPath, ['--import','./offline.mjs','scripts/'+name+'.mjs'],{cwd:root})

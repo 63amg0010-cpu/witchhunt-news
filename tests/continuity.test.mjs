@@ -116,7 +116,7 @@ test('원격 집계에는 허용한 숫자와 상태만 전송한다', () => {
 test('관리 검증은 실제 3종 문장 개수와 양식을 요청하고 인증 오류에 즉시 중단한다', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'wh-verify-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
-  assert.deepEqual(samples.map(targetCount), [1, 2, 3])
+  assert.deepEqual(samples.map(targetCount), [1, 4, 5])
   let calls = 0
   await assert.rejects(
     verifyProduction(dir, async (input, model, timeout, schema) => {

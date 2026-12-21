@@ -7,6 +7,8 @@ export const labels = Object.freeze({
   cohort: '추적 통계의 기준 연도·대상 또는 종료 시점 누락',
   wording: '금액과 비교 대상이 모호한 한국어 표현',
   semantic_repeat: '같은 의미의 요약 문장 반복',
+  missing_reason: '조사 결과의 구체적인 이유 누락',
+  definition: '통계 대상의 분류 기준 누락',
   background_repeat: '배경 설명이 요약을 반복함',
   insufficient: '원문 근거 부족으로 명시적 보류',
   mismatch: '사건 불일치로 명시적 보류',

@@ -1,21 +1,20 @@
-import { prioritize, categoryCounts, minimum } from './lib-supply.mjs'
+import { candidateOrder, duplicateSource, categoryCounts, minimum } from './lib-supply.mjs'
 import { fromSource } from './lib-dates.mjs'
 import { join } from 'node:path'
 import { data, readJson, saveJson, comparisons } from './lib-files.mjs'
-import { pickContrast } from './lib-contrast.mjs'
+import { pickContrast, contrastPairs, readContrast } from './lib-contrast.mjs'
 import { isPublishable } from './lib-quality.mjs'
 import { articleBody, primaryBody } from './lib-article.mjs'
 
 const feed = readJson(join(data, 'public', 'feed.json'))
-const missing = prioritize(
+const missing = candidateOrder(
   feed.events.filter((ev) => !isPublishable(ev)),
   categoryCounts(feed.events.filter(isPublishable)),
-).sort((a, b) => Number(!!b.summarySourceUrl) - Number(!!a.summarySourceUrl))
+)
 const checked = comparisons()
 const compare = feed.events.filter((ev) => {
   if (!isPublishable(ev) || ev.views) return false
-  const { left, right } = pickContrast(ev)
-  return left && right && (checked[ev.id]?.[0] !== left.url || checked[ev.id]?.[1] !== right.url)
+  return contrastPairs(ev, checked[ev.id]).length > 0
 })
 // 정상 회차는 기존 20건 한도 유지. 요약이 거의 없으면 복구에 필요한 여유분을 둔다.
 const limit = process.env.WITCHHUNT_WORK && feed.events.length - missing.length < minimum ? 26 : 20
@@ -34,9 +33,16 @@ const counts = {
   bodyAttempts: 0,
   bodyMisses: 0,
   alternates: 0,
+  duplicateBodies: 0,
+  alternatePairs: 0,
   viewPairs: 0,
 }
-for (const ev of [...missing, ...compare]) {
+const queue = [...missing, ...compare]
+if (missing.length >= limit && feed.events.length - missing.length >= minimum + 4 && compare.length) {
+  const slots = Math.min(2, compare.length)
+  queue.splice(limit - slots, 0, ...queue.splice(missing.length, slots))
+}
+for (const ev of queue) {
   if (Date.now() >= Number(process.env.WITCHHUNT_STEP_END)) break
   const extra = out.length >= limit
   if (
@@ -53,15 +59,26 @@ for (const ev of [...missing, ...compare]) {
     counts.bodyMisses++
     continue
   }
+  if ([...out, ...reserve].some((row) => duplicateSource(row, primary))) {
+    counts.duplicateBodies++
+    continue
+  }
   if (primary.alternate) counts.alternates++
-  const row = { editorialVersion: 3, id: ev.id, category: ev.category, title: ev.title, ...primary }
+  const row = {
+    editorialVersion: 4,
+    importance: ev.importance,
+    id: ev.id,
+    category: ev.category,
+    title: ev.title,
+    ...primary,
+  }
   if (primary.followup) {
     counts.followupsUsed++
     row.eventTitle = ev.title
     row.title = primary.sourceTitle
   }
-  const { left, right } = pickContrast(ev)
-  if (!extra && left && right) {
+  const pairs = contrastPairs(ev, checked[ev.id])
+  if (!extra && pairs.length) {
     contrastStats.limit--
     const source = async (a) => {
       const text = await articleBody(a.url, ev.id + '-' + a.lean)
@@ -74,13 +91,8 @@ for (const ev of [...missing, ...compare]) {
         ...fromSource(text, a.publishedAt),
       }
     }
-    const pair = await Promise.all([source(left), source(right)])
-    const views = { left: pair[0], right: pair[1] }
-    if (views.left.text && views.right.text && views.left.text !== views.right.text) {
-      row.views = views
-      counts.viewPairs++
-    } else if (!views.left.text || !views.right.text) contrastStats.missingBody++
-    else contrastStats.sameBody++
+    const views = await readContrast(pairs, source, counts)
+    if (views) row.views = views
   }
   if (!isPublishable(ev) || row.views) (extra ? reserve : out).push(row)
 }

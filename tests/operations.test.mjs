@@ -166,7 +166,7 @@ test('격리된 CLI에서 원본 파일 없이 표준 출력으로 복구하고 
    } else {
      for(const row of rows){
        const lines=row.text.split(/(?<=\\.) /)
-       result[row.id]={headline:row.title,summary:lines.slice(0,row.summaryCount),background:lines[row.summaryCount],importance:6,category:'사회'}
+       result[row.id]={headline:row.title,summary:lines.slice(0,row.summaryCount),background:lines.slice(row.summaryCount,row.summaryCount+row.backgroundCount),importance:6,category:'사회'}
      }
    }
    console.log(JSON.stringify(result))

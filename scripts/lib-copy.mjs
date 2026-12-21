@@ -1,3 +1,4 @@
+import { depth } from './lib-depth.mjs'
 import { readerProblems } from './lib-reader.mjs'
 import { decimal, groundedNumbers, hasRelative, datedText } from './lib-dates.mjs'
 
@@ -6,9 +7,10 @@ export const sentences = (s) =>
     .split(/(?<=[.!?])\s+/)
     .map((x) => x.trim())
     .filter(Boolean)
-export const updated = (row) => row.editorialVersion === 3
+export const updated = (row) => [3, 4].includes(row.editorialVersion)
 export function limits(row, importance) {
   if (!updated(row)) return { main: importance >= 8 ? [3, 4] : [2, 3], bg: [2, 3], max: Infinity }
+  if (row.editorialVersion === 4) return depth(row)
   const n = row.text.length
   if (n <= 450) return { main: [1, 2], bg: [1, 1], max: Math.max(110, Math.min(170, Math.floor(n * 0.6))) }
   if (n <= 1000) return { main: [2, 3], bg: [1, 2], max: 245 }

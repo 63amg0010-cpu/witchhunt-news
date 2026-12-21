@@ -122,11 +122,25 @@ function overlap(a, b) {
   for (const item of a) if (b.has(item)) shared++
   return shared
 }
+// 같은 날 같은 발언을 서로 다른 분야의 제목으로 실은 경우에도 원문은 모두 보존한다.
+export function sameStatement(a,b) {
+  if(!a||!b||unrelated(a,b)||differentOutcome(a,b))return false
+  const words=s=>new Set(s.replace(/^\[[^\]]*\]/,'').replace(/조인트팩트시트|공동\s*설명자료/gi,'JFS')
+    .match(/[가-힣A-Za-z]{2,}/g)?.filter(t=>!/^(?:종합|속보|단독|관련|대한|공식|대통령|정부|국회|위원장|오늘|장관|기자|위한|핵심|최대|지원|발표|의원|결정|논란|이후)$/.test(t))||[])
+  const x=[...words(a)],y=words(b)
+  const common=x.filter(w=>y.has(w))
+  // 같은 이름과 구체적 쟁점을 공유하는 인용 기사로 제한한다.
+  return /["“”]/.test(a)&&/["“”]/.test(b)&&x[0]?.length>=3&&x[0]===[...y][0]&&
+    common.length>=4&&common.some(w=>w!==x[0]&&w.length>=4)&&
+    !/(?:반박|반대|철회|취소|재판|표결|선고)/.test(a+b)&&
+    (a.match(/\d+/g)||[]).join()===(b.match(/\d+/g)||[]).join()
+}
 function sameEvent(a, b) {
   if (unrelated(a.raw, b.raw)) return false
   if (overlap(a.urls, b.urls) >= 2) return true
   if (Math.abs(a.date - b.date) > 36 * 3600000) return false
   if (differentOutcome(a.raw, b.raw)) return false
+  if (Math.abs(a.date - b.date) <= 4*3600000 && sameStatement(a.raw,b.raw)) return true
   if (a.primary.length >= 12 && a.primary === b.primary) return true
   if (overlap(a.texts, b.texts) >= 2) return true
   const n = Math.min(a.pieces.size, b.pieces.size)

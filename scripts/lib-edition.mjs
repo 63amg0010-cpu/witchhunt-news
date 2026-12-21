@@ -1,3 +1,4 @@
+import { staleQuote } from './lib-closing.mjs'
 import { isPublishable } from './lib-quality.mjs'
 import { readerProblems } from './lib-reader.mjs'
 import { followups, unrelated } from '../shared/story.mjs'
@@ -5,7 +6,7 @@ import { sourceKey } from '../shared/feed.mjs'
 
 export function needsRewrite(event) {
   if (!isPublishable(event)) return false
-  return followups(event).length > 0 || readerProblems(null, event).size > 0
+  return staleQuote(event) || followups(event).length > 0 || readerProblems(null, event).size > 0
 }
 export function hold(event) {
   for (const k of ['background', 'views', 'summarizedAt', 'reviewVersion', 'life', 'related']) delete event[k]
@@ -38,7 +39,7 @@ export function inspectEdition(feed, rows, proof) {
       )
         reasons.add('verdict')
     }
-    if (followups(e).length) reasons.add('outdated')
+    if (staleQuote(e) || followups(e).length) reasons.add('outdated')
     if (e.articles.some((a) => unrelated(e.title, a.title))) reasons.add('mismatch')
     if (reasons.size) findings.push({ event: e, fresh, reasons: [...reasons] })
   }

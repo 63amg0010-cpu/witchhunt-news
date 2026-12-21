@@ -47,7 +47,7 @@ const long = [
 ].join(' ')
 
 export const samples = [short, medium, long].map((text, i) => ({
-  editorialVersion: 3,
+  editorialVersion: 4,
   id: 'sample-' + i,
   category: '사회',
   text,
@@ -79,7 +79,7 @@ export async function verifyProduction(dir, call) {
   await check(
     [
       {
-        editorialVersion: 3,
+        editorialVersion: 4,
         eventId: 'issue-sample',
         category: '사회',
         title: item.headline,

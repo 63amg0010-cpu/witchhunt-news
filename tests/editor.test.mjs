@@ -18,7 +18,7 @@ const temp = (t) => {
   return dir
 }
 const text =
-  '시의회가 공공도서관 예산 1,500만원을 승인했다. 도서관은 8월에 문을 연다. 주민들은 가까운 도서관이 없어 불편을 겪었다. 주민들이 청원서를 제출했다.'
+  '시의회가 공공도서관 예산 1,500만원을 승인했다. 도서관은 8월에 문을 연다. 주민들은 가까운 도서관이 없어 불편을 겪었다. 주민들이 청원서를 제출했다. 신축 예정 부지는 주민센터 옆에 있다.'
 const row = { id: 'one', title: '도서관 예산 승인', text, category: '사회' }
 const v = {
   summary: '시의회가 도서관 예산 1500만원을 승인했다. 도서관은 8월에 문을 연다.',
@@ -58,14 +58,14 @@ test('본문의 닫는 태그, 광고와 기자 연락처, 구조화된 본문�
     ' test123@yna.co.kr URL이 복사되었습니다.</div><div>' +
     text +
     '관련 기사</div></main>'
-  assert.equal(extractBody(html), text + ' ' + text)
+  assert.equal(extractBody(html), text)
   assert.equal(
     extractBody(
       '<script type="application/ld+json">' +
-        JSON.stringify({ '@graph': [{ articleBody: text + text }] }) +
+        JSON.stringify({ '@graph': [{ articleBody: text + ' ' + text }] }) +
         '</script>',
     ),
-    text + text,
+    text,
   )
   assert.equal(extractBody('<nav>' + text.repeat(3) + '</nav>'), '')
 })

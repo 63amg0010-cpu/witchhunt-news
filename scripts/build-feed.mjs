@@ -1,3 +1,4 @@
+import { addClosings, staleQuote, closingFor } from './lib-closing.mjs'
 import {orderedMap} from './lib-budget.mjs'
 // =====================================================================
 // 뉴스 피드 빌더 (자동 실행용)
@@ -559,9 +560,9 @@ async function main() {
   const counts = categoryCounts(mergeEvents(structuredClone(all))
     .filter(e => inWindow(e, Date.now()))
     .map(e => ({ category: classifyCategory(e.title, e.summary, e.category) })))
-  const extraQueries = { 크립토: ['암호화폐', '비트코인 가상화폐'], 예측시장: ['폴리마켓 예측 시장', '칼시 베팅'] }
+  const extraQueries = { 크립토: ['암호화폐', '비트코인 가상화폐', '가상자산 거래소', '디지털자산 규제'], 예측시장: ['폴리마켓 예측 시장', '칼시 베팅', '예측 시장 거래', '예측시장 규제'] }
   for (const [category, queries] of Object.entries(extraQueries)) {
-    if (counts[category] >= 3) continue
+    if (counts[category] >= 5) continue
     for (const query of queries) {
       if (Number(process.env.WITCHHUNT_STEP_END) - Date.now() < 60000) break
       try {
@@ -590,13 +591,19 @@ async function main() {
 
   // 새 사건 + 기존 사건 합치기 (같은 사건은 하나로, 요약·배경은 보존)
   const combined = mergeEvents([...all, ...oldEvents])
-  if (process.env.WITCHHUNT_WORK) {
-    saveJson(join(ROOT, 'duplicate-counts.json'), { duplicates: all.length + oldEvents.length - combined.length })
-  }
-  const merged = combined
-    .filter((e) => inWindow(e, Date.now()))
+  const current = combined.filter((e) => inWindow(e, Date.now()))
+  await addClosings(current, fetchNaver)
+  for (const e of current) prepareEvent(e)
+  const merged = current
+    .filter(e => !staleQuote(e) || e.articles.some(a => closingFor(e, a)))
     .sort((a, b) => (b.outletCount || 0) - (a.outletCount || 0))
 
+  if (process.env.WITCHHUNT_WORK) {
+    saveJson(join(ROOT, 'duplicate-counts.json'), {
+      duplicates: all.length + oldEvents.length - combined.length,
+      staleQuotesHeld: current.length - merged.length,
+    })
+  }
   // ⚠️ 표시 시각 정직화: 사건 시각은 '피드에 처음 등장한 시각'보다 최신일 수 없다.
   //   (어제 사건에 오늘 기사가 붙어 "2시간 전"으로 둔갑하던 것 차단 — 이미 저장된 잘못된 값도 교정)
   for (const e of merged) {
@@ -613,11 +620,11 @@ async function main() {
     ev.category = classifyCategory(ev.title, ev.summary, ev.category)
   }
 
-  // 분야별 최소 보장(각 6개) 후 나머지는 보도량 순으로 채워 전체 40개까지
+  // 분야별 후보를 먼저 고르고 나머지는 보도량 순으로 채운다.
   const PER_CAT_MIN = 3
-  // 뉴스 양이 적은 니치 분야(크립토·예측시장)는 최소를 낮춰, 오래된 기사로 억지로 채우지 않게 함.
+  // 크립토·예측시장은 검수 보류에 대비해 후보를 더 확보한다.
   // 사회·경제는 국내 큰 사건이 밀리지 않게 유지.
-  const CAT_MIN = { 주식: 4, 크립토: 3, 예측시장: 3, 사회: 5, 경제: 5 }
+  const CAT_MIN = { 주식: 4, 크립토: 5, 예측시장: 5, 사회: 5, 경제: 5 }
   // 한 분야 독점 방지 상한. 국제는 전쟁 등 큰 이슈 때 더 담기게 15로 상향.
   const CAT_MAX = { 국제: 15 }
   const minFor = (c) => CAT_MIN[c] ?? PER_CAT_MIN

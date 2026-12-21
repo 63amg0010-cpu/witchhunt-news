@@ -1,3 +1,4 @@
+import { focus, corrections } from './lib-depth.mjs'
 import { instructions } from './lib-reader.mjs'
 import { evidenceUnits, sentences, limits, keyNumbers } from './lib-copy.mjs'
 import { labels, code } from './lib-diagnostics.mjs'
@@ -52,6 +53,10 @@ export function patchPrompt(rows, repairs) {
       copy,
       keys,
       problem: labels[reason],
+      focus: focus(row),
+      advice: Object.fromEntries(
+        keys.map((k) => [k, corrections[details[k] || reason] || labels[details[k] || reason]]),
+      ),
       problems: Object.fromEntries(keys.map((k) => [k, labels[details[k]]])),
       units: evidenceUnits(copy),
       ...(row.eventId

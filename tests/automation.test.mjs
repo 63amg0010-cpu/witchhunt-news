@@ -32,7 +32,7 @@ const temp = (t) => {
   return dir
 }
 test('HTML 메뉴, 광고, 잘린 본문과 오류 페이지 제외', () => {
-  const body = '교사들이 지원을 요청했다고 전했다. '.repeat(200)
+  const body = Array.from({length:250},(_,i)=>i+'번째 학교 교사들이 지원을 요청했다고 전했다. ').join('')
   const text = extractBody(
     '<nav>상단 메뉴</nav><article><header>광고</header><p>' +
       body +
@@ -217,7 +217,7 @@ test(
 
      return Response.json(JSON.parse(readFileSync(process.env.APP+'/public'+u.pathname)))
    }
-   return new Response('<article>'+'국회 교육위원회는 교원 보호 대책을 논의했다. 폭언 피해가 이어지자 교사들이 지원을 요청했다. '.repeat(5)+'</article>')
+   return new Response('<article>'+'국회 교육위원회는 교원 보호 대책을 논의했다. 폭언 피해가 이어지자 교사들이 지원을 요청했다. 위원회는 교육청과 함께 후속 대책을 논의할 예정이다. 현장에는 교사와 학부모 대표들이 함께 참석했다. '+'</article>')
  }
  `,
     )
@@ -288,7 +288,7 @@ test(
     assert.equal(success.comparison.ties, 1)
     assert.equal(success.daily.runs, 2)
     assert.equal(success.reviewed, 2)
-    const edited = readJson(join(dir, 'public/feed.json')).events.find((r) => r.editorialVersion === 3)
+    const edited = readJson(join(dir, 'public/feed.json')).events.find((r) => r.editorialVersion === 4)
     assert.equal(edited.life[0].basis,edited.summary)
     assert.equal(edited.title, '국회 교육위원회, 교원 보호 대책 논의')
     assert.equal(edited.articles[0].title, '국회 교육위원회 교원 보호 대책 논의')

@@ -25,9 +25,9 @@ for (const ev of feed.events) {
   if (process.env.WITCHHUNT_WORK && accepted(row, v)) ev.reviewVersion = 2
   else delete ev.reviewVersion
   const { viewLeft, viewRight, issue, headline, ...fields } = v
-  if (headline && row.editorialVersion === 3 && accepted(row, v)) {
+  if (headline && [3, 4].includes(row.editorialVersion) && accepted(row, v)) {
     ev.title = headline
-    ev.editorialVersion = 3
+    ev.editorialVersion = row.editorialVersion
   }
   Object.assign(ev, fields, { summarizedAt: now })
   delete ev.publicTake
@@ -38,7 +38,7 @@ for (const ev of feed.events) {
     right = match(row.views?.right)
   const side = (a, text) => ({ lean: a.lean, outlet: a.outlet, articleId: a.id, sourceUrl: a.url, text })
   if (left && right) {
-    checked[ev.id] = [left.url, right.url]
+    checked[ev.id] = [left.url, right.url, ...(checked[ev.id] || []).slice(0, 10)]
     if (viewLeft && viewRight) ev.views = { left: side(left, viewLeft), right: side(right, viewRight), issue }
     else delete ev.views
   }

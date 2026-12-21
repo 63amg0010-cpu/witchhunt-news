@@ -1,8 +1,7 @@
 import { limits, updated } from './lib-copy.mjs'
 
-// 보통 기사와 중요 기사 양쪽의 허용 범위에 드는 문장 수로 요청한다.
-// 중요도를 억지로 조절하지 않아도 단신 1개, 중간 2개, 장문 3개로 쓸 수 있다.
-export const targetCount = (row) => limits(row, 9).main[0]
+// 버전 4는 기사별 권장 분량과 허용 범위를 사용한다. 이전 검수 기록도 읽을 수 있게 한다.
+export const targetCount = (row) => limits(row, 9).goal ?? limits(row, 9).main[0]
 export const structural = new Set([
   'summary_type',
   'summary_invalid',
@@ -29,10 +28,17 @@ export function draftSchema(rows) {
     Object.fromEntries(
       rows.map((row) => {
         const count = targetCount(row)
+        const { main, bg } = limits(row, 9)
+        const wide = row.editorialVersion === 4
         const article = object({
           headline: string,
-          summary: { type: 'array', items: string, minItems: count, maxItems: count },
-          background: string,
+          summary: {
+            type: 'array',
+            items: string,
+            minItems: wide ? main[0] : count,
+            maxItems: wide ? main[1] : count,
+          },
+          background: wide ? { type: 'array', items: string, minItems: bg[0], maxItems: bg[1] } : string,
           importance: { type: 'integer' },
           category: string,
           ...(row.views ? { issue: string, viewLeft: string, viewRight: string } : {}),
