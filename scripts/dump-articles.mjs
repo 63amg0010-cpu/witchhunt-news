@@ -7,9 +7,14 @@ import { isPublishable } from './lib-quality.mjs'
 import { articleBody, primaryBody } from './lib-article.mjs'
 
 const feed = readJson(join(data, 'public', 'feed.json'))
+const { priorities } = process.env.WITCHHUNT_WORK
+  ? readJson(join(data, 'coverage-plan.json'))
+  : { priorities: {} }
+const stages = {}
 const missing = candidateOrder(
   feed.events.filter((ev) => !isPublishable(ev)),
   categoryCounts(feed.events.filter(isPublishable)),
+  priorities,
 )
 const checked = comparisons()
 const compare = feed.events.filter((ev) => {
@@ -38,7 +43,12 @@ const counts = {
   viewPairs: 0,
 }
 const queue = [...missing, ...compare]
-if (missing.length >= limit && feed.events.length - missing.length >= minimum + 4 && compare.length) {
+if (
+  missing.length >= limit &&
+  feed.events.length - missing.length >= minimum + 4 &&
+  compare.length &&
+  !missing.slice(limit - 2, limit).some((e) => priorities[e.id]?.major)
+) {
   const slots = Math.min(2, compare.length)
   queue.splice(limit - slots, 0, ...queue.splice(missing.length, slots))
 }
@@ -54,23 +64,32 @@ for (const ev of queue) {
   )
     break
   counts.bodyAttempts++
-  const primary = await primaryBody(ev)
+  const preferred = ev.articles.find((a) => a.url === priorities[ev.id]?.source)
+  const primary = await primaryBody(ev, undefined, Date.now(), preferred)
   if (!primary) {
+    stages[ev.id] = 'body_missing'
     counts.bodyMisses++
     continue
   }
   if ([...out, ...reserve].some((row) => duplicateSource(row, primary))) {
+    stages[ev.id] = 'duplicate'
     counts.duplicateBodies++
     continue
   }
   if (primary.alternate) counts.alternates++
   const row = {
     editorialVersion: 4,
+    major: !!priorities[ev.id]?.major,
+    headlineTarget: !!priorities[ev.id]?.headlines,
     importance: ev.importance,
     id: ev.id,
     category: ev.category,
     title: ev.title,
     ...primary,
+  }
+  if (preferred && primary.sourceUrl === preferred.url) {
+    row.eventTitle = ev.title
+    row.title = preferred.title
   }
   if (primary.followup) {
     counts.followupsUsed++
@@ -94,8 +113,12 @@ for (const ev of queue) {
     const views = await readContrast(pairs, source, counts)
     if (views) row.views = views
   }
-  if (!isPublishable(ev) || row.views) (extra ? reserve : out).push(row)
+  if (!isPublishable(ev) || row.views) {
+    stages[ev.id] = extra ? 'reserve' : 'queued'
+    ;(extra ? reserve : out).push(row)
+  }
 }
+if (process.env.WITCHHUNT_WORK) saveJson(join(data, 'body-stages.json'), stages)
 saveJson(join(data, '_articles.json'), out)
 if (process.env.WITCHHUNT_WORK) saveJson(join(data, 'article-reserve.json'), reserve)
 if (process.env.WITCHHUNT_WORK) saveJson(join(data, 'body-counts.json'), counts)

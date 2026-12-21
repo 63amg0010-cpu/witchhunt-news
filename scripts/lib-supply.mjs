@@ -15,6 +15,18 @@ export function supply(events, now = Date.now()) {
   const remaining = (hours) => ready.filter((e) => inWindow(e, now + hours * 3600000)).length
   return { categories: categoryCounts(ready), next6: remaining(6), next12: remaining(12) }
 }
+// 검수한 기사만 목표 수량에 포함한다. 확보할 원문이 없을 때는 검수 기준을 유지한다.
+export const targets = { 정치: 2, 경제: 3, 사회: 3, 국제: 2, 주식: 2, 크립토: 1, 예측시장: 1 }
+function needsSlots(rows, counts) {
+  const needed = new Set()
+  for (let i = 0; i < 3; i++)
+    for (const c of categories) {
+      if ((counts[c] || 0) + i >= targets[c]) continue
+      const next = rows.find((r) => r.category === c && !needed.has(r))
+      if (next) needed.add(next)
+    }
+  return needed
+}
 // 먼저 빈 분야를 한 건씩 채운 뒤 기존 기사 순서를 유지한다.
 export function prioritize(rows, counts) {
   const first = new Set()
@@ -41,18 +53,24 @@ export function refill(events, reserve, now = Date.now()) {
       updated.set(id, next)
     }
     const { categories: counts, next12 } = supply([...updated.values()], now)
-    const choices = prioritize(reserve, counts)
-    const holes = new Set(choices.filter((r) => !counts[r.category]).map((r) => r.category))
-    const count = Math.min(4, Math.max(minimum - next12, holes.size, added ? 0 : 1))
+    const slots = needsSlots(reserve, counts)
+    const head = reserve.filter((r) => r.headlineTarget)
+    const choices = [...new Set([...prioritize([...slots], counts), ...head, ...reserve])]
+    const required = new Set([...slots, ...head])
+    const count = Math.min(4, Math.max(minimum - next12, required.size, added ? 0 : 1))
     const batch = choices.slice(0, count)
     for (const r of batch) reserve.splice(reserve.indexOf(r), 1)
     return batch
   }
 }
 
-export function candidateOrder(missing, counts) {
+export function candidateOrder(missing, counts, priorities = {}) {
   const queue = prioritize(
-    [...missing].sort((a, b) => Number(!!b.summarySourceUrl) - Number(!!a.summarySourceUrl)),
+    [...missing].sort(
+      (a, b) =>
+        (priorities[b.id]?.score || 0) - (priorities[a.id]?.score || 0) ||
+        Number(!!b.summarySourceUrl) - Number(!!a.summarySourceUrl),
+    ),
     counts,
   )
   const chosen = new Set()
@@ -63,7 +81,15 @@ export function candidateOrder(missing, counts) {
       const ev = queue.find((e) => e.category === category && !chosen.has(e))
       if (ev) chosen.add(ev)
     }
-  return [...chosen, ...queue.filter((e) => !chosen.has(e))]
+  const slots = needsSlots(queue, counts)
+  // 여러 편집국에서 같은 분야만 헤드라인으로 다뤄도 긴급 소식과 공식 발표가 밀리지 않게 한다.
+  const seats = new Set([...chosen, ...slots])
+  for (const key of ['follow', 'breaking', 'life', 'official', 'foreign']) {
+    if ([...seats].some((e) => priorities[e.id]?.[key])) continue
+    const top = queue.find((e) => priorities[e.id]?.[key])
+    if (top) seats.add(top)
+  }
+  return [...new Set([...seats, ...queue])]
 }
 export function duplicateSource(a, b) {
   const url = sourceKey(a.sourceUrl)

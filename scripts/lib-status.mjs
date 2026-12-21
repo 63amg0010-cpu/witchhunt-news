@@ -81,6 +81,7 @@ export function statusSnapshot(report) {
     'readerHeld',
     'refreshRequested',
     'followupsUsed',
+    'majorRewrites',
     'detailCount',
     'meanSummary',
     'meanBackground',
@@ -103,6 +104,21 @@ export function statusSnapshot(report) {
     )
   for (const key of ['candidates', 'categories'])
     if (report[key]) result[key] = counts(report[key], categories)
+  if (report.coverage)
+    result.coverage = counts(report.coverage, [
+      'total',
+      'included',
+      'partial',
+      'missing',
+      'percent',
+      'checked',
+      'headlineSources',
+      'officialSources',
+      'officialItems',
+      'foreignSources',
+      'foreignTopics',
+      'searches',
+    ])
   if (report.contrastStats)
     result.contrastStats = counts(report.contrastStats, [
       'noPair',

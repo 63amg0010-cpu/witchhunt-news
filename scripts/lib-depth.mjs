@@ -24,6 +24,7 @@ export function depth(row) {
   ]
   const n = distinct.join(' ').length
   const major =
+    row.major ||
     row.importance >= 7 ||
     /정치|경제|사회|국제/.test(row.category) ||
     /판결|항소|추적|금리|법안/.test(row.title)

@@ -1,3 +1,4 @@
+import { auditCoverage, coverageWarning } from './lib-coverage.mjs'
 import { editionStats } from './lib-depth.mjs'
 import { needsRewrite, hold, inspectEdition } from './lib-edition.mjs'
 import { advisory } from './lib-monitor.mjs'
@@ -70,11 +71,23 @@ function prepare() {
   }
 }
 
+let plan,
+  auditRows = [],
+  stages = {}
+function measure(events, complete = false) {
+  const audit = auditCoverage(plan, events, auditRows, report.diagnostics?.summaries, stages, complete)
+  saveJson(join(data, 'coverage.json'), { generatedAt: plan.generatedAt, ...audit, excluded: plan.excluded })
+  report.coverage = audit.stats
+  const warning = coverageWarning(report.coverage)
+  if (warning) console.warn(warning)
+}
+
 async function work() {
   progress('collect')
   prepare()
   const short = report.limitMinutes < 50
   await step('build-feed', (short ? 5 : 9) * minute)
+  plan = input('coverage-plan.json')
   report.codexVersion = await codexVersion()
   const check = await checkUpdate(report.codexVersion)
   report.update = check.state
@@ -98,7 +111,9 @@ async function work() {
   progress('articles')
   await step('dump-articles', (short ? 5 : 9) * minute)
   Object.assign(report, input('body-counts.json'))
+  stages = input('body-stages.json')
   const rows = input('_articles.json')
+  auditRows = rows
   report.requested = rows.length
   const needs = new Set(events.filter((e) => !isPublishable(e)).map((e) => e.id))
   if (needs.size && !rows.some((r) => needs.has(r.id))) throw Error('no_body')
@@ -135,6 +150,12 @@ async function work() {
     report.problems.push('ai_quality')
     saveJson(join(data, feedFile), feed)
     if (rows.length && !report.applied) throw Error('no_summary')
+  }
+  try {
+    measure(feed.events, true)
+  } catch {
+    console.warn('주요뉴스 대조에 실패해 검수한 기사만 발행합니다.')
+    report.coverage = { checked: 1, total: 0, headlineSources: 0 }
   }
   Object.assign(report, supply(feed.events))
   report.ready = feed.events.filter(isPublishable).length
@@ -198,6 +219,13 @@ try {
   await work()
 } catch (error) {
   report.problems.push(reasonFor(error, report.stage))
+  if (plan && !report.coverage) {
+    try {
+      measure(input(feedFile).events)
+    } catch {
+      console.warn('미완료 회차 대조 기록 실패')
+    }
+  }
   // 새 기사 작업에 문제가 있어도 지난번에 GitHub까지만 올라간 검증본은 재배포할 수 있다.
   const marker = join(repo, '_deploy_failed.json')
   if (

@@ -183,6 +183,7 @@ export async function generate(
     reason = null,
     attempts = 0
   const initial = rows.length
+  let individual = 0
   const goal = issues ? initial : null
   let groupRows = rows.slice()
   // 추가 후보도 동일한 마감과 검수, 체크포인트를 사용한다. 기사 8건, 해설 4건 한도.
@@ -242,8 +243,24 @@ export async function generate(
         return true
       })
       const queue = []
+      // 주요 기사는 첫 검수 탈락 이유를 전달해 단독으로 다시 작성하고 별도 검수한다.
+      // 기한·인증·명시적 보류를 우회하지 않으며 일반 재시도 자리를 사용한다.
+      const singles = new Set()
+      if (!issues && round === 1 && deadline - Date.now() > 90000) {
+        const ranked = pending
+          .filter((r) => r.major)
+          .sort((a, b) => Number(!!b.headlineTarget) - Number(!!a.headlineTarget))
+        for (const row of ranked.slice(0, 6 - individual)) {
+          const reason = trace.get(idOf(row)).reasons.at(-1)
+          if (!reason || reason.startsWith('ai_')) continue
+          repairs.delete(idOf(row))
+          singles.add(row)
+          queue.push([row])
+          individual++
+        }
+      }
       for (const patch of [false, true]) {
-        const group = pending.filter((r) => repairs.has(idOf(r)) === patch)
+        const group = pending.filter((r) => !singles.has(r) && repairs.has(idOf(r)) === patch)
         // 실제 첫 두 기사를 먼저 검사하고 형식 오류가 반복되면 작은 묶음을 유지한다.
         if (extend && !wave && !round && !issues && !patch && group.length > 2) queue.push(group.splice(0, 2))
         for (let i = 0; i < group.length; i += size) queue.push(group.slice(i, i + size))
@@ -278,6 +295,7 @@ export async function generate(
           stop = true
           break
         }
+        if (report && singles.has(batch[0])) report.majorRewrites = (report.majorRewrites || 0) + 1
         const response = await askAI(
           batch,
           issues,

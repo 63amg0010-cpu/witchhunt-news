@@ -1,3 +1,4 @@
+import { coverageWarning } from './lib-coverage.mjs'
 import { rejectionMessages } from './lib-diagnostics.mjs'
 const hour = 3600000
 const kst = 9 * hour
@@ -46,6 +47,8 @@ export function assess(status, progress, now = Date.now()) {
     }
     if (status.live && status.requested && status.summaries && status.summaries / status.requested < 0.9)
       flags.push('요약 완료율 90% 미만 (' + status.summaries + '/' + status.requested + ')')
+    const warning = coverageWarning(status.coverage)
+    if (status.live && warning) flags.push(warning)
     if (status.uploaded === false) flags.push('원격 상태 기록 실패')
   }
   return { time, flags: [...new Set(flags)], pending: false }

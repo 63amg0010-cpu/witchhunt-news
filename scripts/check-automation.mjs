@@ -1,3 +1,4 @@
+import { coverageWarning } from './lib-coverage.mjs'
 import { advisory } from './lib-monitor.mjs'
 import { rejectionMessages } from './lib-diagnostics.mjs'
 // 운영 노트북에 접속하거나 예약 작업을 실행하지 않고 상태만 조회한다.
@@ -31,6 +32,24 @@ try {
     status.issues ?? '-',
   )
   for (const message of rejectionMessages(status)) console.log(message)
+  if (status.coverage) {
+    const c = status.coverage
+    console.log(
+      '주요뉴스 표본 대조',
+      status.live ? '운영 반영' : '배포 전',
+      c.included ?? '-',
+      '/',
+      c.total,
+      '일부',
+      c.partial ?? '-',
+      '누락',
+      c.missing ?? '-',
+      '주요 기사 단독 재작성',
+      status.majorRewrites || 0,
+    )
+    const warning = coverageWarning(c)
+    if (warning && status.live) warn(warning)
+  }
   if (status.elapsedSeconds != null)
     console.log(
       '소요 시간',

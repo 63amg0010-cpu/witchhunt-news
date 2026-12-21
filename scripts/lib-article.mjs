@@ -182,7 +182,7 @@ export function extractBody(html) {
   return ''
 }
 
-export async function primaryBody(ev, get = articleBody, now = Date.now()) {
+export async function primaryBody(ev, get = articleBody, now = Date.now(), preferred) {
   const verified = ev.articles?.find((a) => a.url === ev.summarySourceUrl)
   const url = verified?.url || ev._repUrl || ev.imageSourceUrl
   // 같은 사건의 진행 사실은 더 늦게 발행된 원문 본문에서 확인한다.
@@ -207,6 +207,22 @@ export async function primaryBody(ev, get = articleBody, now = Date.now()) {
     }
   }
   if (closing || newer.length) return null
+  if (
+    preferred &&
+    ev.articles.includes(preferred) &&
+    preferred.url !== url &&
+    !unrelated(ev.title, preferred.title)
+  ) {
+    const text = await get(preferred.url, ev.id)
+    if (text)
+      return {
+        sourceUrl: preferred.url,
+        sourceTitle: preferred.title,
+        text,
+        alternate: true,
+        ...fromSource(text, preferred.publishedAt),
+      }
+  }
   const original = await get(url, ev.id)
   if (original) {
     const article = [...(ev.articles || []), ...(ev.history || [])].find(

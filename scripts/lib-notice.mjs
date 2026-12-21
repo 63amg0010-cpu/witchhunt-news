@@ -19,6 +19,7 @@ const codes = new Map(
     review_data: '검수 자료 확인 필요',
     live_unavailable: '운영 사이트 조회 실패',
     live_diff: '운영 기사 또는 해설 불일치',
+    coverage_missing: '주요뉴스 대조 자료 부족',
     monitor_failed: '뉴스 상태 점검 오류',
   }).map(([key, text]) => [text, key]),
 )
@@ -31,6 +32,7 @@ export function notice(status, time, flags, pending = false) {
     const code =
       entry?.code ||
       codes.get(message) ||
+      (message.startsWith('주요뉴스 반영률') && 'low_coverage') ||
       (message.startsWith('요약 완료율')
         ? 'low_summary'
         : message.startsWith('신규 요약 0/')
