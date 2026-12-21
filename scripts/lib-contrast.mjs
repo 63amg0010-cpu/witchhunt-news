@@ -1,3 +1,4 @@
+import { unrelated } from '../shared/story.mjs'
 import { differentOutcome } from '../shared/topics.mjs'
 import { sourceKey } from '../shared/feed.mjs'
 
@@ -10,7 +11,7 @@ const parts = (s) => {
   return new Set(Array.from({ length: Math.max(0, t.length - 1) }, (_, i) => t.slice(i, i + 2)))
 }
 function score(a, b) {
-  if (!a || !b || differentOutcome(a, b)) return 0
+  if (!a || !b || unrelated(a, b) || differentOutcome(a, b)) return 0
   const x = parts(a),
     y = parts(b)
   const common = [...x].filter((t) => y.has(t)).length

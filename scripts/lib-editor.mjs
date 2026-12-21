@@ -47,6 +47,16 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
   report.rejected = 0
   report.viewsDropped = 0
   report.screenedOut = 0
+  report.contrastDrafts = {
+    articleFailed: 0,
+    noDifference: 0,
+    invalid: 0,
+    sameEventFailed: 0,
+    speakerOnly: 0,
+    notDistinct: 0,
+    proof: 0,
+    approved: 0,
+  }
   return async function edit(rows, issues, timeout, feedback, repairs = new Map()) {
     const patching = rows.every((r) => repairs.has(idOf(r)))
     const plans = new Map()
@@ -159,10 +169,15 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
       for (const choice of choices) {
         const v = screen(row, choice.v, rejected(row, choice.v))
         if (!v) {
+          if (row.views) report.contrastDrafts.articleFailed++
           report.screenedOut++
           continue
         }
-        if (choice.v.viewLeft && !v.viewLeft) report.viewsDropped++
+        if (row.views && !choice.v.viewLeft) report.contrastDrafts.noDifference++
+        if (choice.v.viewLeft && !v.viewLeft) {
+          report.viewsDropped++
+          report.contrastDrafts.invalid++
+        }
         options.push({ row, v, key: 'k' + options.length, newer: choice.newer })
       }
     }
@@ -230,6 +245,7 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
       if (end - Date.now() < 15000) break
     }
     for (const { source, drafts } of pending) {
+      if (source.views) report.contrastDrafts.articleFailed += drafts.length
       for (const d of drafts) delete checks[d.key]
       failures.set(idOf(source), reviewError || 'verdict')
       plans.delete(idOf(source))
@@ -247,10 +263,23 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
         report.reviewed++
         const approved = reviewed(row, v, checks[key], rejected(row, v))
         if (!approved) {
+          if (row.views) report.contrastDrafts.articleFailed++
           report.rejected++
           continue
         }
-        if (v.viewLeft && !approved.viewLeft) report.viewsDropped++
+        if (v.viewLeft && !approved.viewLeft) {
+          report.viewsDropped++
+          const verdict = checks[key]
+          const reason =
+            verdict.speakerOnly === true
+              ? 'speakerOnly'
+              : verdict.sameEvent === false
+                ? 'sameEventFailed'
+                : verdict.reportingDifference === false || verdict.contrast === false
+                  ? 'notDistinct'
+                  : 'proof'
+          report.contrastDrafts[reason]++
+        } else if (approved.viewLeft) report.contrastDrafts.approved++
         const score = checks[key].score
         scores[Number(newer)] = score
         if (!winner || score > winner.score || (score === winner.score && !newer))

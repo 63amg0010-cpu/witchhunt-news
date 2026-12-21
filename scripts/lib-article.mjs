@@ -1,3 +1,4 @@
+import { followups, confirmsFollowup, unrelated } from '../shared/story.mjs'
 import { fromSource } from './lib-dates.mjs'
 import { fetchRetry, sleep } from './lib-fetch.mjs'
 import { decodeEntities } from './lib-quality.mjs'
@@ -128,7 +129,24 @@ export function extractBody(html) {
 }
 
 export async function primaryBody(ev, get = articleBody) {
-  const url = ev._repUrl || ev.imageSourceUrl
+  const verified = ev.articles?.find((a) => a.url === ev.summarySourceUrl)
+  const url = verified?.url || ev._repUrl || ev.imageSourceUrl
+  // 같은 사건의 진행 사실은 더 늦게 발행된 원문 본문에서 확인한다.
+  const newer = followups(ev)
+  for (const a of newer.slice(0, 2)) {
+    const text = await get(a.url, ev.id)
+    if (text && confirmsFollowup(ev, text)) {
+      return {
+        sourceUrl: a.url,
+        sourceTitle: a.title,
+        text,
+        alternate: true,
+        followup: true,
+        ...fromSource(text, a.publishedAt),
+      }
+    }
+  }
+  if (newer.length) return null
   const original = await get(url, ev.id)
   if (original) {
     const article = [...(ev.articles || []), ...(ev.history || [])].find(
@@ -136,6 +154,7 @@ export async function primaryBody(ev, get = articleBody) {
     )
     return {
       sourceUrl: url,
+      ...(verified && url !== (ev._repUrl || ev.imageSourceUrl) ? { alternate: true } : {}),
       text: original,
       sourceTitle: article?.title || ev.title,
       ...fromSource(original, article?.publishedAt),
@@ -144,7 +163,7 @@ export async function primaryBody(ev, get = articleBody) {
   const seen = new Set([sourceKey(url)])
   for (const article of ev.articles || []) {
     const key = sourceKey(article.url)
-    if (!key || seen.has(key)) continue
+    if (!key || seen.has(key) || unrelated(ev.title, article.title)) continue
     if (seen.size >= 4) break
     seen.add(key)
     const text = await get(article.url, ev.id)
@@ -163,7 +182,7 @@ export async function primaryBody(ev, get = articleBody) {
 export function sourceMatches(row, ev) {
   const key = sourceKey(row.sourceUrl)
   return (
-    row.title === ev.title &&
+    (row.eventTitle || row.title) === ev.title &&
     !!key &&
     (key === sourceKey(ev._repUrl || ev.imageSourceUrl) ||
       (row.alternate === true &&

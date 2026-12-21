@@ -8,6 +8,7 @@ import {orderedMap} from './lib-budget.mjs'
 import { readFileSync, mkdirSync } from 'node:fs'
 import { data as ROOT, repo, saveJson } from './lib-files.mjs'
 import { join } from 'node:path'
+import { unrelated } from '../shared/story.mjs'
 import { mergeEvents, prepareEvent, isPrediction } from '../shared/feed.mjs'
 import { outlets, outletFromUrl } from '../shared/outlets.mjs'
 import { fetchRetry } from './lib-fetch.mjs'
@@ -199,7 +200,7 @@ function cluster(cands, qTokens) {
     for (const cl of clusters) {
       let shared = 0
       for (const t of toks) if (cl.seed.has(t)) shared++
-      if (shared > bestScore) { bestScore = shared; best = cl }
+      if (shared > bestScore && !unrelated(c.title, cl.members[0].title)) { bestScore = shared; best = cl }
     }
     if (best) best.members.push(c)
     else clusters.push({ seed: toks, members: [c] })
@@ -392,7 +393,7 @@ function enrichWithProg(events, progArticles) {
       // ⚠️ 3개 이상 겹치거나, 2개가 겹치면서 현재 사건 목록의 희소 단어가 포함된 경우만 같은 사건으로 인정한다.
       //   실측에서 비율 조건은 신규 10건 중 2건이 오매칭이었지만, 희소 단어 조건은 6건 중 오매칭이 없어 정확도를 우선한다.
       const good = s >= 3 || (s >= 2 && hasRareShared)
-      if (good && s > bestShared) {
+      if (good && s > bestShared && !unrelated(e.title, a.title)) {
         bestShared = s
         best = e
         bestRareRescued = s === 2 && hasRareShared
@@ -642,7 +643,10 @@ async function main() {
   // 진보 RSS 기사를 최종 사건들에 붙임 (같은 사건의 진보 시각 보강)
   const { added: progAdded, rareAdded: progRareAdded } = enrichWithProg(events, progArticles)
   console.log(`진보 RSS ${progArticles.length}건 수집 → 사건에 ${progAdded}건 보강 (희소 단어 조건으로 ${progRareAdded}건 추가)`)
-  for (const event of events) prepareEvent(event)
+  for (const event of events) {
+    prepareEvent(event)
+    recomputeEvent(event)
+  }
   console.log(`새 ${all.length} + 기존 ${oldEvents.length} → 합쳐서 ${merged.length}개 → ${events.length}개 유지. 새 사건 사진/설명 가져오는 중...`)
   // 사진/설명은 아직 없는(새) 사건만 — 기존 사건은 그대로 둠
   await orderedMap(events, 4, async (ev) => {

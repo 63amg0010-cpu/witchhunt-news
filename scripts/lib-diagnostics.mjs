@@ -1,5 +1,13 @@
 // 원문·응답·ID는 전송하지 않는다. 정해진 원인별 최종 미완료 건수만 공개한다.
 export const labels = Object.freeze({
+  outdated: '후속 보도와 사건 진행 단계 불일치',
+  market_time: '장중 수치의 원문 기준 시각 또는 장중 표시 누락·불일치',
+  survey: '조사 대상 또는 기간 누락',
+  baseline: '직전 조사 대비 변화 또는 비교 기준 누락',
+  cohort: '추적 통계의 기준 연도·대상 또는 종료 시점 누락',
+  wording: '금액과 비교 대상이 모호한 한국어 표현',
+  semantic_repeat: '같은 의미의 요약 문장 반복',
+  background_repeat: '배경 설명이 요약을 반복함',
   insufficient: '원문 근거 부족으로 명시적 보류',
   mismatch: '사건 불일치로 명시적 보류',
   uncertain: '사실 확인이 어려워 명시적 보류',
@@ -73,15 +81,23 @@ export function publicFailures(diagnostics) {
   return result
 }
 
-export function rejectionMessages(record) {
+export function rejectionEntries(record) {
   const messages = []
   for (const key of ['summaries', 'issues']) {
     for (const [reason, count] of Object.entries(record?.rejections?.[key] || {})) {
       if (Number.isSafeInteger(count) && count > 0)
-        messages.push(
-          [key === 'issues' ? '해설 보류' : '요약 보류', labels[code(reason)], count + '건'].join(' '),
-        )
+        messages.push({
+          code: key + '.' + code(reason),
+          count,
+          message: [key === 'issues' ? '해설 보류' : '요약 보류', labels[code(reason)], count + '건'].join(
+            ' ',
+          ),
+        })
     }
   }
   return messages
+}
+
+export function rejectionMessages(record) {
+  return rejectionEntries(record).map((x) => x.message)
 }

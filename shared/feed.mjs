@@ -1,4 +1,5 @@
 // 뉴스 수집기와 브라우저가 같은 기준으로 원문을 대조한다.
+import { unrelated } from './story.mjs'
 import { differentOutcome, similarTitle } from './topics.mjs'
 import { outlets } from './outlets.mjs'
 
@@ -69,7 +70,12 @@ export function prepareEvent(event) {
   const byOutlet = new Map()
   const archive = new Map()
   const articles = [...event.articles, ...(event.history || [])]
+  let excluded = false
   for (const article of articles) {
+    if (unrelated(event.title, article.title)) {
+      excluded = true
+      continue
+    }
     const key = sourceKey(article.url)
     const lean = outlets.get(article.outlet)
     if (!key || !lean || !article.title || archive.has(key)) continue
@@ -89,7 +95,7 @@ export function prepareEvent(event) {
     event.id = sourceId('ev-', source || event.title)
   }
   if (event.category === '예측시장' && !isPrediction(event.title, event.summary)) event.category = '사회'
-  event.outletCount = Math.max(event.articles.length, event.outletCount || 0)
+  event.outletCount = excluded ? event.articles.length : Math.max(event.articles.length, event.outletCount || 0)
   verifyViews(event)
   return event
 }
@@ -117,6 +123,7 @@ function overlap(a, b) {
   return shared
 }
 function sameEvent(a, b) {
+  if (unrelated(a.raw, b.raw)) return false
   if (overlap(a.urls, b.urls) >= 2) return true
   if (Math.abs(a.date - b.date) > 36 * 3600000) return false
   if (differentOutcome(a.raw, b.raw)) return false

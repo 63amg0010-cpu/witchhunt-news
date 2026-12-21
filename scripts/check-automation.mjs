@@ -43,6 +43,62 @@ try {
   if (status.recovered) console.log('검증본 배포 복구 완료')
   if (status.applied != null) console.log('실제 기사 반영', status.applied, '건')
   if (status.model) console.log('이번 회차 기본 모델', status.model)
+  if (status.refreshRequested != null)
+    console.log(
+      '재작성 대상',
+      status.refreshRequested,
+      '후속 원문 사용',
+      status.followupsUsed ?? 0,
+      '발행 전 검사',
+      status.readerChecked ?? '-',
+      '보류',
+      status.readerHeld ?? '-',
+    )
+  const pairs = status.contrastStats,
+    drafts = status.contrastDrafts
+  if (pairs)
+    console.log(
+      '매체 비교 대상 없음',
+      pairs.noPair,
+      '이전 확인',
+      pairs.alreadyChecked,
+      '미처리',
+      pairs.limit,
+      '본문 누락',
+      pairs.missingBody,
+      '본문 동일',
+      pairs.sameBody,
+      '확보',
+      status.viewPairs,
+    )
+  if (drafts)
+    console.log(
+      '비교 대상 기사 검수 실패',
+      drafts.articleFailed ?? 0,
+      '비교 초안 기준 차이 미제시',
+      drafts.noDifference,
+      '형식 오류',
+      drafts.invalid,
+      '사건 불일치',
+      drafts.sameEventFailed,
+      '발언자만 다름',
+      drafts.speakerOnly,
+      '관점 차이 부족',
+      drafts.notDistinct,
+      '인용 근거 미달',
+      drafts.proof,
+      '통과',
+      drafts.approved,
+      '실제 표시',
+      status.comparisons ?? '-',
+    )
+  if (status.context?.lifeRepeated)
+    console.log(
+      '생활 영향 반복',
+      status.context.lifeRepeated,
+      '재작성 승인',
+      status.context.lifeRewritten || 0,
+    )
   if (status.probeSize) console.log('첫 묶음 검수 통과', status.probePassed, '/', status.probeSize)
   if (status.revision) console.log('실행 코드', status.revision.slice(0, 8))
   if (status.next6 != null)

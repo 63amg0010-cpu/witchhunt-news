@@ -1,3 +1,4 @@
+import { sameSubject } from '../shared/story.mjs'
 import { issueStrength } from './lib-supply.mjs'
 import { dateMap } from './lib-dates.mjs'
 import { similarTitle, uniqueIssues } from '../shared/topics.mjs'
@@ -62,9 +63,8 @@ for (const e of picked) {
   const primary = await primaryBody(e)
   if (!primary) continue
   const { sourceUrl: url, text: main, sourceTitle, alternate } = primary
-  const other =
-    e.articles.find((a) => a.url !== url && ['cons', 'prog'].includes(a.lean)) ||
-    e.articles.find((a) => a.url !== url)
+  const related = e.articles.filter((a) => a.url !== url && sameSubject(e.title, a.title))
+  const other = related.find((a) => ['cons', 'prog'].includes(a.lean)) || related[0]
   const otherText = other ? await articleBody(other.url, e.id) : ''
   out.push({
     editorialVersion: 3,

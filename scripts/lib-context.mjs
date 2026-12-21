@@ -1,5 +1,6 @@
 // 기존 검수본에 한해 기사 관계와 생활 해설을 별도로 편집한다.
 // 모델은 표시할 주소나 출처 이름을 정할 수 없다. 번호는 이 회차 안에서만 사용한다.
+import { echoes } from './lib-reader.mjs'
 import { sourceKey } from '../shared/feed.mjs'
 import { sentences } from './lib-copy.mjs'
 import { groundedNumbers, hasRelative } from './lib-dates.mjs'
@@ -78,6 +79,21 @@ function validLinks(event, byId) {
     )
   })
 }
+export function duplicateLife(row, answer) {
+  const compact = (s) => s.replace(/[^가-힣a-zA-Z0-9]/g, '')
+  const text = compact(answer),
+    basis = compact(row.lines.join(' '))
+  if (text.length >= 14) {
+    let shared = 0
+    for (let i = 0; i <= text.length - 3; i++) if (basis.includes(text.slice(i, i + 3))) shared++
+    if (shared / (text.length - 2) >= 0.68) return true
+  }
+  const lines = sentences(answer)
+  return (
+    lines.length > 0 &&
+    (lines.every((line) => row.lines.some((s) => echoes(line, s))) || echoes(answer, row.lines.join(' ')))
+  )
+}
 export function applyContext(rows, items, checks, metrics) {
   const byId = new Map(rows.map((r) => [r.event.id, r.event]))
   for (const { event } of rows) {
@@ -100,7 +116,7 @@ export function applyContext(rows, items, checks, metrics) {
     const { kind, from, to, topic, question, answer, refs } = item
     const a = rows[from - 1].event
     if (kind === 'life') {
-      if (check.direct !== true) continue
+      if (check.direct !== true || check.repeats === true || duplicateLife(rows[from - 1], answer)) continue
       const life = a.life || []
       if (
         life.length >= 2 ||
@@ -129,14 +145,25 @@ const write =
   `
 연관 기사와 생활 영향 편집. fresh인 기사에 한해 생활 영향, 두 기사 중 하나 이상이 fresh인 경우만 관계를 제안한다. 근거가 없으면 생략한다. 응답은 배열이다.
 같은 구체적인 사건의 반론이나 배경·후속 보도를 한 쌍당 한 번, 사건당 두 건 이내로 제안한다. 인물·기관·주제·성향만 같은 것은 안 된다. {"kind":"related","from":1,"to":2,"first":1,"second":2}에서 first는 from의 근거 문장 번호, second는 to의 근거 문장 번호다. to가 from의 주장을 직접 반박한 경우에만 kind를 reply로 바꾼다. 발표 순서를 추정하지 않는다.
-일상에 구체적 영향이 있는 기사만 생활 주제를 1~2개 만든다. {"kind":"life","from":1,"topic":"생활 물가","question":"외식비가 내려갈까요?","answer":"물가 상승률이 낮아져도 가격은 오를 수 있어요.","first":1,"second":2} first와 선택적인 second는 모두 같은 기사의 근거 문장 번호다. 주제는 12자 이내, 질문은 55자 이내, 답은 140자 이내 쉬운 존댓말이다. 근거에 있는 수치와 단위만 쓴다. 상대 날짜, 맞춤 조언, 투자 추천, 진단, 법률 판단, 선동, 추측, 작업 문구를 금한다. 제안과 확정, 전망과 사실을 구분한다.`
+요약과 같은 숫자와 결론을 반복하지 않는다. 독자에게 적용되는 대상·시기·예외·아직 확정되지 않은 점 중 근거가 있는 것을 질문으로 바꾼다. 일상에 구체적 영향이 있는 기사만 생활 주제를 1~2개 만든다. {"kind":"life","from":1,"topic":"생활 물가","question":"외식비가 내려갈까요?","answer":"물가 상승률이 낮아져도 가격은 오를 수 있어요.","first":1,"second":2} first와 선택적인 second는 모두 같은 기사의 근거 문장 번호다. 주제는 12자 이내, 질문은 55자 이내, 답은 140자 이내 쉬운 존댓말이다. 근거에 있는 수치와 단위만 쓴다. 상대 날짜, 맞춤 조언, 투자 추천, 진단, 법률 판단, 선동, 추측, 작업 문구를 금한다. 제안과 확정, 전망과 사실을 구분한다.`
 const review =
   rules +
   `
-독립 검수. 각 후보의 key별로 {"c0":{"supported":true,"safe":true,"sameStory":true,"direct":true}} 형식으로 판정한다. 불명확한 경우 false. supported는 지정한 문장만으로 내용과 주체, 인과, 대상, 수치, 시점 및 전망·확정 구분을 모두 확인한 경우만 true. safe는 과장이나 논평, 투자·의료·법률 조언, 작업 언급이 없고 중립적이고 읽기 쉬울 때만 true. 관계는 같은 구체적 사건에 대해서만 sameStory=true. reply에서 to가 from의 바로 그 주장을 명시적으로 반박해야 direct=true. 다른 입장만 있어서는 안 된다. 생활 설명은 지정한 refs 문장에서 해당 질문과 답이 직접 뒷받침되고 현실적인 생활 영향이 있을 때만 direct=true.`
+독립 검수. 각 후보의 key별로 {"c0":{"supported":true,"safe":true,"sameStory":true,"direct":true}} 형식으로 판정한다. 불명확한 경우 false. supported는 지정한 문장만으로 내용과 주체, 인과, 대상, 수치, 시점 및 전망·확정 구분을 모두 확인한 경우만 true. safe는 과장이나 논평, 투자·의료·법률 조언, 작업 언급이 없고 중립적이고 읽기 쉬울 때만 true. 관계는 같은 구체적 사건에 대해서만 sameStory=true. reply에서 to가 from의 바로 그 주장을 명시적으로 반박해야 direct=true. 다른 입장만 있어서는 안 된다. 생활 답변이 요약을 존댓말로 바꿨을 뿐이면 repeats=true, direct=false로 표시하고 그 외에는 repeats=false로 표시한다. 생활 설명은 지정한 refs 문장에서 해당 질문과 답이 직접 뒷받침되고 현실적인 생활 영향이 있을 때만 direct=true.`
 // 요약·해설 뒤에 남은 시간만 쓴다. 새 부가 정보가 실패해도 검수본은 배포할 수 있다.
 export async function enrich(events, freshIds, call, report, deadline) {
   const rows = contextRows(events)
+  freshIds = new Set(freshIds)
+  for (const r of rows) {
+    const event = r.event
+    if (!Array.isArray(event.life) || !event.life.length) continue
+    const retained = event.life.filter((v) => typeof v?.answer === 'string' && !duplicateLife(r, v.answer))
+    if (retained.length !== event.life.length) {
+      freshIds.add(event.id)
+      if (retained.length) event.life = retained
+      else delete event.life
+    }
+  }
   const metrics = (report.contextMetrics = {
     eligible: rows.filter((r) => freshIds.has(r.event.id)).length,
     lifeProposed: 0,
@@ -192,6 +219,39 @@ export async function enrich(events, freshIds, call, report, deadline) {
     const checks = await ask(review, { articles, options })
     if (!options.some((c) => typeof checks?.[c.key]?.supported === 'boolean')) return 'failed'
     applyContext(rows, options, checks, metrics)
+    const repeated = options.filter(
+      (c) =>
+        c.kind === 'life' && (duplicateLife(rows[c.from - 1], c.answer) || checks[c.key]?.repeats === true),
+    )
+    if (repeated.length) {
+      metrics.lifeRepeated = repeated.length
+      metrics.lifeRewritten = 0
+      if (deadline - Date.now() >= 75000) {
+        const ids = new Set(repeated.map((c) => c.from))
+        const rewrite = await ask(
+          write +
+            '\n이번에는 생활 답변만 고친다. 앞서 요약을 반복해 제외된 항목이다. 같은 번호를 유지하고 근거에 있는 다른 적용 조건을 제시할 수 없으면 빈 배열로 답한다.',
+          articles
+            .filter((r) => ids.has(r.id))
+            .map((r) => ({ ...r, excluded: repeated.filter((c) => c.from === r.id).map((c) => c.answer) })),
+        )
+        if (!Array.isArray(rewrite)) return 'partial'
+        const revised = candidates(rows, rewrite).filter(
+          (c) =>
+            c.kind === 'life' &&
+            ids.has(c.from) &&
+            !duplicateLife(rows[c.from - 1], c.answer) &&
+            !repeated.some((old) => old.from === c.from && echoes(c.answer, old.answer)),
+        )
+        if (revised.length) {
+          const second = await ask(review, { articles, options: revised })
+          const before = metrics.lifeAccepted
+          applyContext(rows, revised, second, metrics)
+          metrics.lifeRewritten = metrics.lifeAccepted - before
+          if (revised.some((c) => typeof second?.[c.key]?.supported !== 'boolean')) return 'partial'
+        }
+      }
+    }
     if (
       !options.every(
         (c) => typeof checks?.[c.key]?.supported === 'boolean' && typeof checks[c.key].safe === 'boolean',

@@ -1,3 +1,4 @@
+import { readerProblems } from './lib-reader.mjs'
 import { decimal, groundedNumbers, hasRelative, datedText } from './lib-dates.mjs'
 
 export const sentences = (s) =>
@@ -121,6 +122,7 @@ export function preflight(row, v, noise) {
     if (!matchesTitle(row, v) && (!bad.has('summary.0') || bad.get('summary.0') === 'length'))
       bad.set('summary.0', 'coverage')
     if (!bad.has('summary.0') && sentences(v.summary)[0].length > 65) bad.set('summary.0', 'length')
+    for (const [field, why] of readerProblems(row, v)) if (!bad.has(field)) bad.set(field, why)
     if (v.summary.length + v.background.length > limits(row, v.importance).max) {
       const longest = Object.entries(units)
         .filter(([k]) => !k.startsWith('headline.'))

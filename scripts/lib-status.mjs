@@ -73,6 +73,10 @@ export function statusSnapshot(report) {
     'published',
     'pending',
     'comparisons',
+    'readerChecked',
+    'readerHeld',
+    'refreshRequested',
+    'followupsUsed',
     'probeSize',
     'probePassed',
     'reviewRetries',
@@ -90,12 +94,33 @@ export function statusSnapshot(report) {
     )
   for (const key of ['candidates', 'categories'])
     if (report[key]) result[key] = counts(report[key], categories)
+  if (report.contrastStats)
+    result.contrastStats = counts(report.contrastStats, [
+      'noPair',
+      'alreadyChecked',
+      'limit',
+      'missingBody',
+      'sameBody',
+    ])
+  if (report.contrastDrafts)
+    result.contrastDrafts = counts(report.contrastDrafts, [
+      'articleFailed',
+      'noDifference',
+      'invalid',
+      'sameEventFailed',
+      'speakerOnly',
+      'notDistinct',
+      'proof',
+      'approved',
+    ])
   const ctx = report.diagnostics?.context || report.context
   if (['skipped', 'failed', 'checked', 'empty', 'partial'].includes(ctx?.state)) {
     result.context = {
       state: ctx.state,
       ...counts(ctx, [
         'eligible',
+        'lifeRepeated',
+        'lifeRewritten',
         'lifeProposed',
         'relatedProposed',
         'lifeAccepted',

@@ -2,6 +2,7 @@
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { repo, readJson } from './lib-files.mjs'
+import { notice } from './lib-notice.mjs'
 import { assess } from './lib-monitor.mjs'
 import { git, liveState } from './lib-publish.mjs'
 import { isPublishable } from './lib-quality.mjs'
@@ -9,10 +10,14 @@ const read = (name) => {
   const path = join(repo, '.pipeline', name + '.json')
   return existsSync(path) ? readJson(path) : null
 }
+const json = process.argv.includes('--json')
 try {
   const status = read('status')
   const { time, flags, pending } = assess(status, read('progress'))
-  if (pending) console.log('WAIT', time, '실행 중 또는 점검 전')
+  if (pending)
+    console.log(
+      json ? JSON.stringify(notice(status, time, [], true)) : 'WAIT ' + time + ' 실행 중 또는 점검 전',
+    )
   else {
     if (existsSync(join(repo, '_deploy_failed.json'))) flags.push('미완료 배포 있음')
     if (status?.live) {
@@ -25,9 +30,12 @@ try {
       else if (current !== 'match') flags.push('운영 기사 또는 해설 불일치')
     }
     if (flags.length) {
-      console.log('ALERT', time, flags.join(', '))
+      console.log(
+        json ? JSON.stringify(notice(status, time, flags)) : 'ALERT ' + time + ' ' + flags.join(', '),
+      )
       process.exitCode = 1
-    } else
+    } else if (json) console.log(JSON.stringify(notice(status, time, flags)))
+    else
       console.log(
         'OK',
         time,
@@ -44,6 +52,10 @@ try {
       )
   }
 } catch {
-  console.log('ALERT 뉴스 상태 점검 오류')
+  console.log(
+    json
+      ? JSON.stringify(notice(null, assess(null, null).time, ['뉴스 상태 점검 오류']))
+      : 'ALERT 뉴스 상태 점검 오류',
+  )
   process.exitCode = 1
 }

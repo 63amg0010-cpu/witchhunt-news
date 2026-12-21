@@ -1,3 +1,4 @@
+import { needsRewrite, hold, inspectEdition } from './lib-edition.mjs'
 import { advisory } from './lib-monitor.mjs'
 import { refill, supply, categoryCounts } from './lib-supply.mjs'
 import { allowance, editingBy, minute, workerStop } from './lib-budget.mjs'
@@ -81,11 +82,12 @@ async function work() {
   // 이전 방식으로 작성한 항목도 새 검수 절차를 통과할 때까지 공개 대상에서 뺀다.
   const collected = input(feedFile)
   const events = collected.events
+  report.refreshRequested = 0
   for (const event of events) {
-    if (event.reviewVersion !== 2) {
-      delete event.background
-      delete event.views
-      delete event.summarizedAt
+    if (event.reviewVersion !== 2) hold(event)
+    else if (needsRewrite(event)) {
+      report.refreshRequested++
+      hold(event)
     }
   }
   saveJson(join(data, feedFile), collected)
@@ -115,6 +117,24 @@ async function work() {
     ? feed.events.filter((e) => e.summarizedAt === feed.summarizedAt && e.reviewVersion === 2).length
     : 0
   if (report.applied !== ai.count) throw Error('review_failed')
+  const proof = input('_summaries.json')
+  const edition = inspectEdition(feed, rows, proof)
+  report.readerChecked = edition.checked
+  report.readerHeld = edition.findings.length
+  if (edition.findings.length) {
+    for (const { event, fresh, reasons } of edition.findings) {
+      const index = rows.findIndex((r) => r.id === event.id)
+      if (fresh) {
+        report.applied--
+        report.summaries--
+      }
+      report.diagnostics.summaries.push({ position: index + 1, reasons })
+      hold(event)
+    }
+    report.problems.push('ai_quality')
+    saveJson(join(data, feedFile), feed)
+    if (rows.length && !report.applied) throw Error('no_summary')
+  }
   Object.assign(report, supply(feed.events))
   report.ready = feed.events.filter(isPublishable).length
   report.comparisons = feed.events.filter((e) => isPublishable(e) && e.views).length
@@ -158,6 +178,9 @@ async function work() {
     life: ready.filter((e) => e.life?.length).length,
   }
   saveJson(join(data, feedFile), feed)
+  const final = inspectEdition(input(feedFile), rows, proof)
+  if (final.findings.length || final.checked !== ready.length) throw Error('review_failed')
+  report.readerChecked = final.checked
   await publish(report, progress)
   report.state = report.problems.length ? 'partial' : 'ok'
 }
