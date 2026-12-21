@@ -42,10 +42,11 @@ try {
   )
     throw Error('git_dirty')
   if (ahead) git(['push', 'origin', 'HEAD:refs/heads/master'])
+  report.revision = git(['rev-parse', 'HEAD'])
   const worker = await run(process.execPath, ['scripts/pipeline.mjs'], {
     env: {
       ...process.env,
-      WITCHHUNT_BASE: git(['rev-parse', 'HEAD']),
+      WITCHHUNT_BASE: report.revision,
       WITCHHUNT_WORK: work,
       WITCHHUNT_STARTED: report.startedAt,
       WITCHHUNT_STOP: String(timer.stop),

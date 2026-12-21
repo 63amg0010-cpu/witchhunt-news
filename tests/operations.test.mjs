@@ -133,6 +133,7 @@ test('격리된 CLI에서 원본 파일 없이 표준 출력으로 복구하고 
   const dir = tmp(t)
   cpSync('scripts', join(dir, 'scripts'), { recursive: true })
   cpSync('shared', join(dir, 'shared'), { recursive: true })
+  cpSync('AGENTS.md', join(dir, 'AGENTS.md'))
   const version = '0.179.0-abcdef'
   const bin = join(dir, '.pipeline', 'codex', version, 'node_modules', '@openai', 'codex', 'bin')
   mkdirSync(bin, { recursive: true })
@@ -145,10 +146,34 @@ test('격리된 CLI에서 원본 파일 없이 표준 출력으로 복구하고 
  else if(!process.argv.includes('read-only'))process.exitCode=1
  else if(process.env.FAIL==='empty')console.error('file permissions denied')
  else if(process.env.FAIL==='json')console.log('unexpected log')
- else console.log(JSON.stringify({summary:'다솔시가 도서관 신축 예산을 승인했다. 개관은 8월로 예정됐다.',background:'도서관이 멀어 주민이 불편을 겪었다. 주민들이 청원서를 제출했다.',importance:5,category:'사회'}))
+ else {
+   const rows=JSON.parse(require('fs').readFileSync(0,'utf8').trim().split('\\n').at(-1))
+   let result={}
+   if(rows[0].drafts){
+     for(const {source,drafts} of rows)for(const d of drafts){
+       const quote=source.mainText||source.text
+       const evidence=Object.fromEntries(Object.keys(d.units).map(k=>[k,{source:source.mainText?'mainText':'text',quote}]))
+       result[d.key]={facts:process.env.FAIL!=='review',people:true,numbers:true,context:true,readable:true,
+         aligned:true,neutral:true,score:4,fix:[],quote:quote.slice(0,24),evidence}
+     }
+   } else if(rows[0].eventId){
+     result=[{eventId:rows[0].eventId,title:'나래시 저녁 돌봄 교실 운영',oneLine:'나래시가 저녁 돌봄 교실을 열어요.',
+       whatHappened:'기존 교실은 일찍 문을 닫았어요. 학부모가 의견을 냈어요. 시의회는 예산을 의결했어요.',
+       meaning:'운영 시간이 길어져요. 학교 공간을 활용해요. 새 건물은 짓지 않아요. 준비 기간을 줄일 수 있어요.',
+       impact:'보호자가 아이를 데리러 가야 해요. 이용료는 없어요. 식사를 제공해요.',
+       watch:'대기 인원을 공개할 예정이에요. 추가 개설 여부는 이후 검토해요.',
+       intents:[{label:'퇴근 전 돌봄',text:'부모가 일하는 동안 아이를 돌보기 위해서예요.'}],terms:[]}]
+   } else {
+     for(const row of rows){
+       const lines=row.text.split(/(?<=\\.) /)
+       result[row.id]={headline:row.title,summary:lines.slice(0,row.summaryCount),background:lines[row.summaryCount],importance:6,category:'사회'}
+     }
+   }
+   console.log(JSON.stringify(result))
+ }
  `,
   )
-  for (const fail of ['', 'login', 'empty', 'json']) {
+  for (const fail of ['', 'login', 'empty', 'json', 'review']) {
     const result = spawnSync(process.execPath, ['scripts/cli-maintenance.mjs', 'verify'], {
       cwd: dir,
       env: { ...process.env, WITCHHUNT_MAINTENANCE: 'locked', FAIL: fail },

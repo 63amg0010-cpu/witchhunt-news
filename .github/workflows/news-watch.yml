@@ -1,0 +1,20 @@
+name: WitchHunt news heartbeat
+on:
+  schedule:
+    # 한국 시간 01:47, 07:47, 13:47, 19:47
+    - cron: '47 4,10,16,22 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  heartbeat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check latest completion record
+        run: node scripts/watch-remote.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}

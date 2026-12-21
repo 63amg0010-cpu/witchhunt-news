@@ -1,3 +1,5 @@
+import { advisory } from './lib-monitor.mjs'
+import { refill, supply, categoryCounts } from './lib-supply.mjs'
 import { allowance, editingBy, minute, workerStop } from './lib-budget.mjs'
 import { checkUpdate } from './lib-codex.mjs'
 import { join } from 'node:path'
@@ -7,11 +9,12 @@ import { enrich } from './lib-context.mjs'
 import { generate, editor, codexVersion, callCodex } from './lib-ai.mjs'
 import { isPublishable } from './lib-quality.mjs'
 import { publish, retryDeployment, publication, git } from './lib-publish.mjs'
-import { record, reasonFor } from './lib-status.mjs'
+import { record, reasonFor, statusSnapshot } from './lib-status.mjs'
 import { run } from './lib-process.mjs'
 
 if (!process.env.WITCHHUNT_WORK || data === repo) throw Error('run-pipeline.ps1을 통해 실행하세요.')
 const report = {
+  revision: process.env.WITCHHUNT_BASE,
   startedAt: process.env.WITCHHUNT_STARTED || new Date().toISOString(),
   limitMinutes: Number(process.env.WITCHHUNT_BUDGET),
   stage: 'collect',
@@ -87,6 +90,8 @@ async function work() {
   }
   saveJson(join(data, feedFile), collected)
   report.collected = events.length
+  report.candidates = categoryCounts(events)
+  Object.assign(report, supply(events))
   progress('articles')
   await step('dump-articles', (short ? 5 : 9) * minute)
   Object.assign(report, input('body-counts.json'))
@@ -95,7 +100,11 @@ async function work() {
   const needs = new Set(events.filter((e) => !isPublishable(e)).map((e) => e.id))
   if (needs.size && !rows.some((r) => needs.has(r.id))) throw Error('no_body')
   progress('summaries')
-  const ai = await generate(rows, false, { askAI, report })
+  const ai = await generate(rows, false, {
+    askAI,
+    report,
+    extend: refill(events, input('article-reserve.json')),
+  })
   report.summaries = ai.count
   report.attempts = ai.attempts
   if (ai.reason) report.problems.push(ai.reason)
@@ -106,6 +115,7 @@ async function work() {
     ? feed.events.filter((e) => e.summarizedAt === feed.summarizedAt && e.reviewVersion === 2).length
     : 0
   if (report.applied !== ai.count) throw Error('review_failed')
+  Object.assign(report, supply(feed.events))
   report.ready = feed.events.filter(isPublishable).length
   report.comparisons = feed.events.filter((e) => isPublishable(e) && e.views).length
   report.pending = feed.events.length - report.ready
@@ -122,7 +132,8 @@ async function work() {
       await step('build-issues', Math.min(3 * minute, editingBy - Date.now() - 2 * minute))
       const issues = input('_issue_in.json')
       report.issueRequests = issues.length
-      const result = await generate(issues, true, { askAI, report })
+      const backups = input('issue-reserve.json')
+      const result = await generate(issues, true, { askAI, report, extend: () => backups.splice(0, 1) })
       report.issueAttempts = result.attempts
       report.issues = result.count
       if (result.reason) report.problems.push(result.reason)
@@ -141,6 +152,7 @@ async function work() {
   )
   const state = await enrich(ready, fresh, callCodex, report, blocked ? 0 : editingBy - 15000)
   report.diagnostics.context = {
+    ...report.contextMetrics,
     state,
     related: ready.filter((e) => e.related?.length).length,
     life: ready.filter((e) => e.life?.length).length,
@@ -175,4 +187,4 @@ try {
   console.error('원격 상태 전송 실패')
   process.exitCode = 1
 }
-if (report.state !== 'ok') process.exitCode = 1
+if (report.state !== 'ok' && !advisory(statusSnapshot(report))) process.exitCode = 1

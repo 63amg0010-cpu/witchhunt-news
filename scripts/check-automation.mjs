@@ -1,3 +1,4 @@
+import { advisory } from './lib-monitor.mjs'
 import { rejectionMessages } from './lib-diagnostics.mjs'
 // 운영 노트북에 접속하거나 예약 작업을 실행하지 않고 상태만 조회한다.
 import { fetchRetry } from './lib-fetch.mjs'
@@ -42,6 +43,62 @@ try {
   if (status.recovered) console.log('검증본 배포 복구 완료')
   if (status.applied != null) console.log('실제 기사 반영', status.applied, '건')
   if (status.model) console.log('이번 회차 기본 모델', status.model)
+  if (status.probeSize) console.log('첫 묶음 검수 통과', status.probePassed, '/', status.probeSize)
+  if (status.revision) console.log('실행 코드', status.revision.slice(0, 8))
+  if (status.next6 != null)
+    console.log('보관 기간 기준 6시간·12시간 후 후보', status.next6, status.next12, '건')
+  if (status.categories)
+    console.log(
+      '분야별 후보 → 완성',
+      Object.entries(status.categories)
+        .map(([k, n]) => k + ' ' + (status.candidates?.[k] ?? '-') + '→' + n)
+        .join(', '),
+    )
+  if (status.summaryExtras != null)
+    console.log(
+      '추가 기사',
+      status.summaryExtras,
+      '추가 해설',
+      status.issueExtras || 0,
+      '검수 재요청',
+      status.reviewRetries || 0,
+    )
+  const ctx = status.context
+  if (ctx)
+    console.log(
+      '부가 정보',
+      {
+        failed: '실패',
+        partial: '일부 검수 누락',
+        skipped: ctx.eligible ? '시간 부족 또는 AI 중단' : '대상 없음',
+        empty: '적합한 제안 없음',
+        checked: '검수 완료',
+      }[ctx.state],
+      '생활 영향',
+      ctx.lifeAccepted,
+      '/',
+      ctx.lifeProposed,
+      '관련 기사',
+      ctx.relatedAccepted,
+      '/',
+      ctx.relatedProposed,
+      '현재 표시 기사 수',
+      ctx.life,
+      ctx.related,
+    )
+  if (ctx?.reason)
+    console.log(
+      '부가 정보 사유',
+      {
+        no_target: '대상 없음',
+        blocked: 'AI 작업 중단',
+        deadline: '시간 부족',
+        draft: '초안 응답 오류',
+        review: '검수 응답 오류',
+        no_valid: '제안 조건 미충족',
+        no_proposal: '제안 없음',
+      }[ctx.reason] || ctx.reason,
+    )
   const c = status.comparison
   if (c)
     console.log(
@@ -77,9 +134,23 @@ try {
       d.viewsDropped,
       '건',
     )
+    if (d.lifeProposed != null)
+      console.log(
+        '누적 생활 영향 승인',
+        d.lifeAccepted,
+        '/',
+        d.lifeProposed,
+        '관련 기사 승인',
+        d.relatedAccepted,
+        '/',
+        d.relatedProposed,
+        '처리 오류',
+        d.contextFailures,
+        '회',
+      )
     if (d.warnings.length) console.warn('일일 점검', d.warnings.join(', '))
   }
-  if (status.state !== 'ok') warn(status.problems.join(', '))
+  if (status.state !== 'ok' && !advisory(status)) warn(status.problems.join(', '))
   if (late(status.finishedAt)) warn('9시간 넘게 실행 소식이 없습니다.')
 } catch (e) {
   warn(

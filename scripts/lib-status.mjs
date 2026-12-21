@@ -1,3 +1,4 @@
+import { categories } from './lib-supply.mjs'
 import { publicFailures } from './lib-diagnostics.mjs'
 import { join } from 'node:path'
 import { saveJson, repo, readJson } from './lib-files.mjs'
@@ -72,8 +73,55 @@ export function statusSnapshot(report) {
     'published',
     'pending',
     'comparisons',
+    'probeSize',
+    'probePassed',
+    'reviewRetries',
+    'summaryExtras',
+    'issueExtras',
+    'next6',
+    'next12',
   ]) {
     if (Number.isSafeInteger(report[k]) && report[k] >= 0) result[k] = report[k]
+  }
+  if (/^[0-9a-f]{40}$/.test(report.revision)) result.revision = report.revision
+  const counts = (obj, keys) =>
+    Object.fromEntries(
+      keys.filter((k) => Number.isSafeInteger(obj[k]) && obj[k] >= 0).map((k) => [k, obj[k]]),
+    )
+  for (const key of ['candidates', 'categories'])
+    if (report[key]) result[key] = counts(report[key], categories)
+  const ctx = report.diagnostics?.context || report.context
+  if (['skipped', 'failed', 'checked', 'empty', 'partial'].includes(ctx?.state)) {
+    result.context = {
+      state: ctx.state,
+      ...counts(ctx, [
+        'eligible',
+        'lifeProposed',
+        'relatedProposed',
+        'lifeAccepted',
+        'relatedAccepted',
+        'life',
+        'related',
+      ]),
+    }
+    if (
+      [
+        'no_target',
+        'blocked',
+        'deadline',
+        'draft',
+        'review',
+        'no_valid',
+        'no_proposal',
+        'ai_timeout',
+        'ai_quota',
+        'ai_login',
+        'ai_model',
+        'ai_output',
+        'ai_missing',
+      ].includes(ctx.reason)
+    )
+      result.context.reason = ctx.reason
   }
   if (['current', 'available', 'unknown'].includes(report.update)) result.update = report.update
   if (Number.isInteger(report.limitMinutes)) result.limitMinutes = report.limitMinutes

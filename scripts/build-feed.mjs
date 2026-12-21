@@ -18,8 +18,7 @@ const NOW = new Date().toISOString()
 // 한 사건이 피드에 머무는 최대 기간(처음 등장 시점·기사 발행 시점 기준).
 // ⚠️ 기본 분야는 길게 두면 같은 사건이 계속 자리를 차지하므로 1.5일로 짧게 유지한다.
 // 뉴스 빈도가 낮은 니치 분야는 1.5일이면 탭이 통째로 빌 수 있어 더 오래 유지한다.
-const DEFAULT_MAX_AGE_DAYS = 1.5
-const CAT_MAX_AGE_DAYS = { 주식: 3, 크립토: 3, 예측시장: 5 }
+import { inWindow, categoryCounts } from './lib-supply.mjs'
 
 // --- .env에서 네이버 키 읽기 ---
 function loadEnv() {
@@ -555,6 +554,20 @@ async function main() {
   const rssEvents = buildEventsFromFeeds(feedPool)
   all.push(...rssEvents)
   console.log(`RSS 1차 후보 사건 ${rssEvents.length}건 생성`)
+  // 정규 검색 결과에서 드문 분야를 놓쳤으면 추가 검색도 같은 복수 매체 기준으로 거른다.
+  const counts = categoryCounts(mergeEvents(structuredClone(all))
+    .filter(e => inWindow(e, Date.now()))
+    .map(e => ({ category: classifyCategory(e.title, e.summary, e.category) })))
+  const extraQueries = { 크립토: ['암호화폐', '비트코인 가상화폐'], 예측시장: ['폴리마켓 예측 시장', '칼시 베팅'] }
+  for (const [category, queries] of Object.entries(extraQueries)) {
+    if (counts[category] >= 3) continue
+    for (const query of queries) {
+      if (Number(process.env.WITCHHUNT_STEP_END) - Date.now() < 60000) break
+      try {
+        all.push(...buildEvents({ id: 'extra' + all.length, category, query }, await fetchNaver(query)))
+      } catch { console.warn(category, '보충 검색 실패') }
+    }
+  }
   if (!all.length) {
     console.error('새로 수집한 사건이 없어 기존 피드와 수집 시각을 유지합니다.')
     process.exit(1)
@@ -575,19 +588,12 @@ async function main() {
   }
 
   // 새 사건 + 기존 사건 합치기 (같은 사건은 하나로, 요약·배경은 보존)
-  const maxAgeMs = (e) => (CAT_MAX_AGE_DAYS[e.category] ?? DEFAULT_MAX_AGE_DAYS) * 24 * 60 * 60 * 1000
-  // 기사 자체가 분야별 표시 기간보다 오래된 사건은 제외한다.
-  const tooOld = (e) => {
-    const p = e.publishedAt ? Date.parse(e.publishedAt) : NaN
-    return !Number.isNaN(p) && Date.now() - p > maxAgeMs(e)
-  }
   const combined = mergeEvents([...all, ...oldEvents])
   if (process.env.WITCHHUNT_WORK) {
     saveJson(join(ROOT, 'duplicate-counts.json'), { duplicates: all.length + oldEvents.length - combined.length })
   }
   const merged = combined
-    .filter((e) => !e.firstSeen || Date.parse(e.firstSeen) >= Date.now() - maxAgeMs(e)) // 오래 머문 사건 정리
-    .filter((e) => !tooOld(e)) // 기사가 너무 오래된 건 제외
+    .filter((e) => inWindow(e, Date.now()))
     .sort((a, b) => (b.outletCount || 0) - (a.outletCount || 0))
 
   // ⚠️ 표시 시각 정직화: 사건 시각은 '피드에 처음 등장한 시각'보다 최신일 수 없다.

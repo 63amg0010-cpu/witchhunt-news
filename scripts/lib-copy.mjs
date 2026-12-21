@@ -1,4 +1,4 @@
-import { groundedNumbers, hasRelative, datedText } from './lib-dates.mjs'
+import { decimal, groundedNumbers, hasRelative, datedText } from './lib-dates.mjs'
 
 export const sentences = (s) =>
   s
@@ -63,7 +63,8 @@ export function keyNumbers(title, source) {
           source.replace(/(\d),(?=\d{3}\b)/g, '$1').match(/\d+(?:\.\d+)?\s*(?:%|명|건|가구|척|거래일)/g) || []
         ).map((t) => t.replace(/\s/g, ''))
         const exact = token.replace(/\s/g, '')
-        if (all.includes(exact)) return [exact]
+        const same = all.find((t) => decimal(t) === decimal(exact))
+        if (same) return [same]
         const close = all.filter(
           (t) =>
             unit === '%' &&
@@ -79,7 +80,7 @@ export function keyNumbers(title, source) {
 export function matchesTitle(row, v) {
   const clean = (s) => s.replace(/(\d),(?=\d{3}\b)/g, '$1').replace(/\s+/g, '')
   const found = clean(v.summary).match(/\d+(?:\.\d+)?(?:%|명|건|가구|척|거래일)/g) || []
-  return keyNumbers(row.title, row.text).every((token) => found.includes(token))
+  return keyNumbers(row.title, row.text).every((token) => found.some((t) => decimal(t) === decimal(token)))
 }
 export function validHeadline(v) {
   return (

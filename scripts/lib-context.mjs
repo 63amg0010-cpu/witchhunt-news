@@ -78,7 +78,7 @@ function validLinks(event, byId) {
     )
   })
 }
-export function applyContext(rows, items, checks) {
+export function applyContext(rows, items, checks, metrics) {
   const byId = new Map(rows.map((r) => [r.event.id, r.event]))
   for (const { event } of rows) {
     const kept = validLinks(event, byId)
@@ -107,6 +107,7 @@ export function applyContext(rows, items, checks) {
         life.some((v) => v.topic === topic || v.question === question || v.answer === answer)
       )
         continue
+      if (metrics) metrics.lifeAccepted++
       a.life = [
         ...life,
         { topic, question, answer, basis: refs.map((i) => line(rows[from - 1], i)).join(' ') },
@@ -114,6 +115,7 @@ export function applyContext(rows, items, checks) {
     } else {
       if (check.sameStory !== true || (kind === 'reply' && check.direct !== true)) continue
       const b = rows[to - 1].event
+      if (metrics) metrics.relatedAccepted++
       connect(a, b, kind)
       connect(b, a, kind === 'reply' ? 'original' : 'related')
     }
@@ -135,8 +137,18 @@ const review =
 // 요약·해설 뒤에 남은 시간만 쓴다. 새 부가 정보가 실패해도 검수본은 배포할 수 있다.
 export async function enrich(events, freshIds, call, report, deadline) {
   const rows = contextRows(events)
+  const metrics = (report.contextMetrics = {
+    eligible: rows.filter((r) => freshIds.has(r.event.id)).length,
+    lifeProposed: 0,
+    relatedProposed: 0,
+    lifeAccepted: 0,
+    relatedAccepted: 0,
+  })
   applyContext(rows, [], {})
-  if (!rows.some((r) => freshIds.has(r.event.id)) || deadline - Date.now() < 60000) return 'skipped'
+  if (!metrics.eligible || deadline - Date.now() < 60000) {
+    metrics.reason = !metrics.eligible ? 'no_target' : deadline === 0 ? 'blocked' : 'deadline'
+    return 'skipped'
+  }
   const articles = rows.map(({ event, id, title, lines }) => ({
     id,
     title,
@@ -145,9 +157,17 @@ export async function enrich(events, freshIds, call, report, deadline) {
   }))
   async function ask(task, input) {
     const left = Math.min(120000, deadline - Date.now())
-    if (left < 15000) throw Error('timeout')
+    if (left < 15000) {
+      metrics.reason = 'deadline'
+      throw Error('timeout')
+    }
     report.aiCalls++
-    const { raw } = await call(task + '\n' + JSON.stringify(input), report.model, left)
+    const { raw, reason } = await call(task + '\n' + JSON.stringify(input), report.model, left)
+    if (
+      !raw &&
+      ['ai_timeout', 'ai_quota', 'ai_login', 'ai_model', 'ai_output', 'ai_missing'].includes(reason)
+    )
+      metrics.reason = reason
     return JSON.parse(
       raw
         .trim()
@@ -156,15 +176,29 @@ export async function enrich(events, freshIds, call, report, deadline) {
     )
   }
   try {
+    metrics.reason = 'draft'
     const draft = await ask(write, articles)
     if (!Array.isArray(draft)) return 'failed'
     const options = candidates(rows, draft).filter(
       (c) => articles[c.from - 1].fresh || (c.to && articles[c.to - 1].fresh),
     )
-    if (!options.length) return 'empty'
+    metrics.lifeProposed = options.filter((x) => x.kind === 'life').length
+    metrics.relatedProposed = options.length - metrics.lifeProposed
+    if (!options.length) {
+      metrics.reason = draft.length ? 'no_valid' : 'no_proposal'
+      return 'empty'
+    }
+    metrics.reason = 'review'
     const checks = await ask(review, { articles, options })
     if (!options.some((c) => typeof checks?.[c.key]?.supported === 'boolean')) return 'failed'
-    applyContext(rows, options, checks)
+    applyContext(rows, options, checks, metrics)
+    if (
+      !options.every(
+        (c) => typeof checks?.[c.key]?.supported === 'boolean' && typeof checks[c.key].safe === 'boolean',
+      )
+    )
+      return 'partial'
+    delete metrics.reason
     return 'checked'
   } catch {
     return 'failed'

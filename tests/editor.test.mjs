@@ -348,3 +348,30 @@ test('이전 회차와 같은 조건에서 해설 처리 횟수와 요약 재시
     [26, 12, 3],
   ])
 })
+
+test('해설 한 건 보류 시 새 후보만 검수하고 두 건 확보 즉시 종료한다', async (t) => {
+  const dir = temp(t),
+    report = {}
+  const rows = ['a', 'b'].map((eventId) => ({ eventId, category: '사회', mainText: text }))
+  const reserve = ['c', 'd'].map((eventId) => ({ ...rows[0], eventId }))
+  const { prompt } = await import('../scripts/lib-ai.mjs')
+  const askAI = createEditor({
+    writePrompt: prompt,
+    dir,
+    report,
+    call: async (input) => {
+      const [r] = JSON.parse(input.split('\n').at(-1))
+      if (r.drafts) return { raw: JSON.stringify({ k0: pass }) }
+      return {
+        raw: JSON.stringify([
+          r.eventId === 'a' ? { eventId: 'a', skip: 'insufficient' } : { ...issue, eventId: r.eventId },
+        ]),
+      }
+    },
+  })
+  const result = await generate(rows, true, { dir, report, askAI, extend: () => reserve.splice(0, 1) })
+  assert.deepEqual(
+    [result.count, result.reason, report.issueRequests, report.issueExtras, reserve.length],
+    [2, null, 3, 1, 1],
+  )
+})

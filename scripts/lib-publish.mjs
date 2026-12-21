@@ -1,3 +1,4 @@
+import { minimum } from './lib-supply.mjs'
 import { pushNews, sameNews } from './lib-news-git.mjs'
 import { allowance, publishBy, workerStop } from './lib-budget.mjs'
 import { execFileSync } from 'node:child_process'
@@ -33,7 +34,7 @@ export function git(args, input, index) {
 export function publication(feed) {
   if (!Number.isFinite(Date.parse(feed.generatedAt))) throw Error('invalid_feed')
   const events = feed.events.filter(isPublishable)
-  if (new Set(events.map((e) => e.id)).size < 20) throw Error('too_few')
+  if (new Set(events.map((e) => e.id)).size < minimum) throw Error('too_few')
   if (events.length < feed.events.length && !feed.summarizedAt) throw Error('no_summary')
   return { ...feed, events }
 }

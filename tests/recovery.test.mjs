@@ -162,3 +162,76 @@ test('요약 0건으로 멈춘 경우 배포 장애가 따로 발생한 것처�
     /GitHub/,
   )
 })
+
+test('검수 누락과 근거 누락은 초안 보존 후 해당 키만 다시 확인한다', async (t) => {
+  for (const kind of ['missing', 'evidence']) {
+    let drafts = 0,
+      reviews = 0
+    const opts = setup(t, async (input) => {
+      const rows = JSON.parse(input.split('\n').at(-1))
+      if (!rows[0].drafts) {
+        drafts++
+        return reply({ a: item, b: item })
+      }
+      reviews++
+      if (reviews === 1)
+        return reply({
+          k0: approve(rows[0].drafts[0]),
+          ...(kind === 'missing' ? {} : { k1: { ...approve(rows[1].drafts[0]), evidence: {} } }),
+        })
+      assert.deepEqual(
+        rows.map((r) => r.source.id),
+        ['b'],
+      )
+      assert.equal(rows[0].drafts[0].key, 'k1')
+      return reply({ k1: approve(rows[0].drafts[0]) })
+    })
+    assert.equal((await generate([row, { ...row, id: 'b' }], false, opts)).count, 2)
+    assert.deepEqual([drafts, reviews, opts.report.reviewRetries], [1, 2, 1])
+  }
+})
+test('검수가 계속 비어도 초안부터 다시 쓰지 않고 미검수 결과를 폐기한다', async (t) => {
+  let calls = 0
+  const opts = setup(t, async () => reply(++calls === 1 ? { a: item } : {}))
+  const result = await generate([row], false, opts)
+  assert.equal(result.count, 0)
+  assert.equal(calls, 3)
+  assert.deepEqual(readJson(join(opts.dir, '_summaries.json')), {})
+})
+test('실제 소량 검사와 보충 기사는 하나의 검수 기록에 저장하고 승인 건을 다시 쓰지 않는다', async (t) => {
+  const groups = []
+  const opts = setup(t, async (input) => {
+    const rows = JSON.parse(input.split('\n').at(-1))
+    if (rows[0].drafts)
+      return reply(Object.fromEntries(rows.map((r) => [r.drafts[0].key, approve(r.drafts[0])])))
+    groups.push(rows.map((r) => r.id))
+    return reply(Object.fromEntries(rows.map((r) => [r.id, r.id === 'b' ? { skip: 'insufficient' } : item])))
+  })
+  const rows = ['a', 'b', 'c'].map((id) => ({ ...row, id }))
+  const result = await generate(rows, false, {
+    ...opts,
+    extend: (accepted) => (accepted.size < 3 ? [{ ...row, id: 'd' }] : []),
+  })
+  assert.equal(result.count, 3)
+  assert.deepEqual(groups, [['a', 'b'], ['c'], ['d']])
+  assert.deepEqual([opts.report.probePassed, opts.report.requested, opts.report.summaryExtras], [1, 4, 1])
+  assert.deepEqual(Object.keys(readJson(join(opts.dir, '_summaries.json'))), ['a', 'c', 'd'])
+  assert.equal(readJson(join(opts.dir, '_articles.json')).length, 4)
+})
+test('인증 문제, 반복 누락과 마감 시 보충 작업을 진행하지 않는다', async (t) => {
+  for (const kind of ['ai_login', 'missing', 'deadline']) {
+    let count = 0
+    const opts = setup(t, async () => {
+      count++
+      return kind === 'ai_login' ? { raw: '', reason: kind } : reply({})
+    })
+    const rows = Array.from({ length: 20 }, (_, i) => ({ ...row, id: String(i) }))
+    const result = await generate(rows, false, {
+      ...opts,
+      until: kind === 'deadline' ? 0 : Infinity,
+      extend: () => assert.fail(),
+    })
+    assert.equal(result.count, 0)
+    assert.equal(count, kind === 'deadline' ? 0 : kind === 'ai_login' ? 1 : 3)
+  }
+})

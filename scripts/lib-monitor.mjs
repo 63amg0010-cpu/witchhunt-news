@@ -31,15 +31,45 @@ export function assess(status, progress, now = Date.now()) {
       )
       flags.push(...cause, ...reasons)
       if (!cause.length && !reasons.length) flags.push('요약 단계 점검 필요')
-    } else {
+    } else if (
+      status.state === 'failed' &&
+      ['sync', 'collect', 'articles', 'summaries', 'quality', 'issues'].includes(status.stage)
+    ) {
+      flags.push(...(status.problems?.length ? status.problems : ['배포 전 중단']), ...reasons)
+    } else if (!advisory(status)) {
       if (status.state !== 'ok') flags.push(...(status.problems?.length ? status.problems : ['실행 실패']))
-      flags.push(...reasons)
+      if (status.state !== 'ok' || none) flags.push(...reasons)
       if (!status.github) flags.push('GitHub 미반영')
       if (!status.live) flags.push('운영 반영 미확인')
       if (none) flags.push('요약 누락')
       if (status.issueRequests > 0 && !(status.issues > 0)) flags.push('해설 누락')
     }
+    if (status.live && status.requested && status.summaries && status.summaries / status.requested < 0.9)
+      flags.push('요약 완료율 90% 미만 (' + status.summaries + '/' + status.requested + ')')
     if (status.uploaded === false) flags.push('원격 상태 기록 실패')
   }
   return { time, flags: [...new Set(flags)], pending: false }
+}
+
+// 외부 감시는 완료 기록이 제시간에 도착했는지를 본다. 회차 실패 자체는 노트북에서 알린다.
+export function heartbeat(status, now = Date.now()) {
+  const due = slot(now - 80 * 60000)
+  const start = Date.parse(status?.startedAt)
+  const finish = Date.parse(status?.finishedAt)
+  return (
+    start >= due && start <= finish && finish <= now && ['ok', 'failed', 'partial'].includes(status?.state)
+  )
+}
+
+// 소수 기사 보류와 보조 기능의 상태는 일일 집계로 남긴다.
+export function advisory(status) {
+  return (
+    status.state === 'partial' &&
+    status.github &&
+    status.live &&
+    status.problems?.length > 0 &&
+    status.problems.every((p) => p === '기사 품질 기준 미달') &&
+    (!status.requested || status.summaries / status.requested >= 0.9) &&
+    (!status.issueRequests || status.issues > 0)
+  )
 }

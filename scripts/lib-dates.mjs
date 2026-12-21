@@ -32,7 +32,7 @@ export function dateMap(text = '', publishedAt) {
 // 날짜 중간의 마침표를 문장 경계로 세지 않는다.
 export function formatDates(text) {
   return text.replace(
-    /(?<!\d)(\d{4})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})(?!\d)(?:\s*일)?/g,
+    /(?<!\d)(\d{4})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})(?!\d)(?:일(?!본|정|반|부|자리)|\s+일(?![가-힣]))?/g,
     (_, year, month, day) => year + '년 ' + Number(month) + '월 ' + Number(day) + '일',
   )
 }
@@ -41,10 +41,23 @@ export function resolveDates(text, dates = {}) {
 }
 
 // 연·월·일을 한 묶음으로 비교해 서로 다른 날짜를 조합하는 오류를 막는다.
+// 부동소수점 변환 없이 끝자리 0만 제거한다. 부호와 단위는 그대로 둔다.
+export function decimal(text) {
+  return text.replace(/(\d+)\.(\d+)/g, (_, whole, fraction) => {
+    const rest = fraction.replace(/0+$/, '')
+    return rest ? whole + '.' + rest : whole
+  })
+}
 function tokens(text, source = false) {
   const values = []
   let normalized = text.normalize('NFKC').replace(/(\d),(?=\d{3}(?:\D|$))/g, '$1')
-  normalized = formatDates(normalized)
+  normalized = formatDates(normalized).replace(
+    /(\d+)\s*일(?=\s*(?:동안|간(?![가-힣])|째|만에|이내|이상|이하|가량|걸|소요|연속))/g,
+    (_, n) => {
+      values.push('기간' + n + '일')
+      return ' '
+    },
+  )
   const short = /(?<!\d)(?:(\d{4})\s*년\s*(\d{1,2})\s*월|(\d{1,2})\s*월\s*(\d{1,2})\s*일)/g
   function add(y, m, d) {
     const date = new Date(Date.UTC(y || 2000, m - 1, d || 1))
@@ -72,7 +85,7 @@ function tokens(text, source = false) {
     normalized.match(
       /[-+]?\d+(?:\.\d+)?(?:%포인트|%p|%|조원|억원|만원|억달러|만달러|달러|원|조|억|만|명|건|년|월|일|회|위|배|대|점|개월|개|시간|시|분기|분|초|km|kg|가구|척|거래일|주|곳|세|차)?/gi,
     ) || []
-  return values.concat(rest.map((s) => s.replace(/^0+(?=\d+[월일]$)/, '')))
+  return values.concat(rest.map((s) => decimal(s).replace(/^0+(?=\d+[월일]$)/, '')))
 }
 export function groundedNumbers(copy, source) {
   const known = new Set(tokens(source, true))

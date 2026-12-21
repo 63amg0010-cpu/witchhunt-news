@@ -102,6 +102,7 @@ test('새 기사 한 묶음만 두 번 호출하고 검수한 생활 주제와 �
     return { raw: JSON.stringify({ c0: ok, c1: ok }) }
   }
   assert.equal(await enrich(events, new Set(['news-0']), call, report, Infinity), 'checked')
+  assert.deepEqual(report.contextMetrics,{eligible:1,lifeProposed:1,lifeAccepted:1,relatedProposed:1,relatedAccepted:1})
   assert.equal(report.aiCalls, 2)
   assert.equal(events[0].life[0].topic, '버스 요금')
   assert.equal(events[1].related[0].kind, 'original')

@@ -6,48 +6,23 @@ import { mkdtempSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { activeCLI, activate, checkUpdate, installCandidate, runCodex } from './lib-codex.mjs'
 import { callCodex, codexVersion } from './lib-ai.mjs'
-import { original } from './lib-editor.mjs'
-import { repo, saveJson, readJson } from './lib-files.mjs'
-import { validateResult } from './lib-quality.mjs'
-import { screen } from './lib-review.mjs'
-
+import { verifyProduction } from './lib-verify.mjs'
+import { repo } from './lib-files.mjs'
 async function verify(name, expected) {
   const version = await runCodex(['--version'], { timeout: 15000 }, name)
   const detected = version.output.match(/codex(?:-cli)?\s+(\d+\.\d+\.\d+)/i)?.[1]
   if (version.code !== 0 || !detected || (expected && expected !== detected)) throw Error('version')
   const auth = await runCodex(['login', 'status'], { timeout: 20000 }, name)
   if (auth.code !== 0) throw Error('ai_login')
-  const text =
-    '가상의 다솔시는 도서관 신축 예산을 승인했다. 개관은 8월로 예정됐다. 주민들은 도서관이 멀어 불편을 겪었다. 이에 주민들이 청원서를 제출했다.'
-  const input =
-    '도구와 파일을 사용하지 말고 아래 가상 기사만 읽어 한국어 JSON 객체 하나를 답한다. summary는 예산 승인과 개관 계획을 각각 한 문장으로, background는 기존 불편과 청원을 각각 한 문장으로 쓴다. 숫자와 단위를 유지한다. 각 필드는 두 문장으로 마침표로 끝낸다. importance는 5, category는 사회다. ' +
-    text
-  const result = await callCodex(input, original, 150000, name)
-  if (!result.raw) throw Error(result.reason)
-  const row = { id: 'sample', text, category: '사회' }
-  let answer
-  try {
-    answer = JSON.parse(result.raw)
-  } catch {
-    throw Error('sample')
-  }
-  const valid = screen(row, validateResult(row, answer))
-  if (
-    !valid ||
-    !valid.summary.includes('8월') ||
-    !valid.summary.includes('승인') ||
-    !valid.background.includes('청원')
-  )
-    throw Error('sample')
   const dir = mkdtempSync(join(repo, '.pipeline', 'verify-'))
   try {
-    const path = join(dir, 'result.json')
-    saveJson(path, valid)
-    if (readJson(path).summary !== valid.summary) throw Error('sample')
+    await verifyProduction(dir, (input, model, timeout, schema) =>
+      callCodex(input, model, timeout, name, schema),
+    )
   } finally {
     await rm(dir, { recursive: true, force: true, maxRetries: 3 })
   }
-  console.log('버전, 로그인, 읽기 전용 응답, 샘플 요약 저장 확인', detected)
+  console.log('버전, 로그인, 단신·중간·장문 요약 3건과 해설 1건 독립 검수 및 저장 확인', detected)
 }
 
 const reasons = {

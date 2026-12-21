@@ -34,10 +34,10 @@ function drafts(response, rows, issues, failures = new Map(), plans = new Map())
 
 // 첫 요약 묶음만 두 모델로 작성하고 작성 모델 정보를 제외한 채 검수한다.
 // 적은 표본으로 장기 모델을 바꾸지 않고 해당 기사에서 검수를 통과한 더 높은 점수만 채택한다.
-export function createEditor({ call, writePrompt, report, dir = data, now = Date.now() }) {
+export function createEditor({ call, writePrompt, report, dir = data, now = Date.now(), verify = false }) {
   const historyPath = join(dir, 'model-check.json')
   let previous = existsSync(historyPath) ? readJson(historyPath) : {}
-  let compare = previous.candidate !== candidate || !(now - previous.at < 7 * 86400000)
+  let compare = !verify && (previous.candidate !== candidate || !(now - previous.at < 7 * 86400000))
   let active = models.includes(previous.active) ? previous.active : original
   report.model = active
   if (!compare && previous.comparison) report.comparison = previous.comparison
@@ -109,7 +109,7 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
     }
     const input = patching ? patchPrompt(rows, repairs) : writePrompt(rows, issues, feedback)
     let main = await request(active, input, format)
-    if (main.reason === 'ai_model' && !main.raw) {
+    if (!verify && main.reason === 'ai_model' && !main.raw) {
       for (const other of [fallback, original, candidate].filter((m) => m !== active)) {
         const attempt = await request(other, input, format)
         if (attempt.raw && parse(attempt).size) {
@@ -176,26 +176,66 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
           .map((x) => ({ key: x.key, copy: x.v, ...(updated(row) ? { units: evidenceUnits(x.v) } : {}) })),
       }))
       .filter((x) => x.drafts.length)
-    const verdict = await request(active, reviewPrompt(packed))
-    let checks
-    try {
-      checks = JSON.parse(
-        verdict.raw
-          .trim()
-          .replace(/^```(?:json)?\s*/i, '')
-          .replace(/\s*```$/, ''),
-      )
-    } catch {}
-    if (
-      !checks ||
-      Array.isArray(checks) ||
-      typeof checks !== 'object' ||
-      !options.some((x) => checks[x.key])
-    ) {
-      const problem =
-        unavailable.has(verdict.reason) || verdict.reason === 'ai_timeout' ? verdict.reason : 'verdict'
-      for (const { row } of options) failures.set(idOf(row), problem)
-      return { failures, plans, raw: '', reason: problem === 'verdict' ? 'review_failed' : problem }
+    // 누락된 검수만 재요청한다. 명시적으로 반려한 판단은 다시 투표하지 않는다.
+    const checks = Object.create(null)
+    let reviewError
+    let pending = packed
+    for (let attempt = 0; attempt < 2 && pending.length; attempt++) {
+      if (attempt) report.reviewRetries = (report.reviewRetries || 0) + 1
+      const verdict = await request(active, reviewPrompt(pending))
+      let parsed
+      try {
+        parsed = JSON.parse(
+          verdict.raw
+            .trim()
+            .replace(/^```(?:json)?\s*/i, '')
+            .replace(/\s*```$/, ''),
+        )
+      } catch {}
+      const remaining = []
+      for (const { source, drafts } of pending) {
+        const missing = []
+        for (const d of drafts) {
+          const value = parsed?.[d.key]
+          checks[d.key] = value
+          const rejected =
+            ['facts', 'people', 'numbers', 'context', 'readable', 'aligned', 'neutral'].some(
+              (k) => value?.[k] === false,
+            ) ||
+            value?.fix?.length ||
+            value?.score < 4
+          if (
+            !rejected &&
+            (!value ||
+              !Number.isInteger(value.score) ||
+              typeof value.quote !== 'string' ||
+              ['facts', 'people', 'numbers', 'context', 'readable'].some(
+                (k) => typeof value[k] !== 'boolean',
+              ) ||
+              (updated(source) &&
+                (!Array.isArray(value.fix) ||
+                  value.aligned !== true ||
+                  value.neutral !== true ||
+                  Object.keys(d.units).some((k) => !value.evidence?.[k]?.quote))))
+          )
+            missing.push(d)
+        }
+        if (missing.length) remaining.push({ source, drafts: missing })
+      }
+      pending = remaining
+      if (unavailable.has(verdict.reason) || ['ai_model', 'ai_timeout'].includes(verdict.reason)) {
+        reviewError = verdict.reason
+        break
+      }
+      if (end - Date.now() < 15000) break
+    }
+    for (const { source, drafts } of pending) {
+      for (const d of drafts) delete checks[d.key]
+      failures.set(idOf(source), reviewError || 'verdict')
+      plans.delete(idOf(source))
+    }
+    if (!options.some((x) => checks[x.key])) {
+      return { failures, plans, raw: '', reason: reviewError || 'review_failed' }
     }
     const selected = new Map()
     for (const row of rows) {
@@ -203,6 +243,7 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
       const scores = [0, 0]
       const variants = options.filter((x) => x.row === row)
       for (const { key, v, newer } of variants) {
+        if (!checks[key]) continue
         report.reviewed++
         const approved = reviewed(row, v, checks[key], rejected(row, v))
         if (!approved) {
@@ -231,7 +272,7 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
       failures,
       plans,
       raw: JSON.stringify(issues ? [...selected.values()] : Object.fromEntries(selected)),
-      reason: 'ai_quality',
+      reason: reviewError || (pending.length ? 'review_failed' : 'ai_quality'),
     }
   }
 }

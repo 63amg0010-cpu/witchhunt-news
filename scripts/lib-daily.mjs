@@ -32,7 +32,16 @@ export function daily(status, dir = join(repo, '.pipeline', 'quality')) {
   result.reviewPct = ratio(result.reviewed - result.rejected, result.reviewed)
   result.issuePct = ratio(result.issues, result.issueRequests)
   result.liveRuns = whole(last.liveRuns) + Number(status.live === true)
+  const metrics = ['lifeProposed', 'relatedProposed', 'lifeAccepted', 'relatedAccepted']
+  for (const k of metrics) result[k] = whole(last[k]) + whole(status.context?.[k])
+  result.contextFailures =
+    whole(last.contextFailures) + Number(['failed', 'partial'].includes(status.context?.state))
   result.warnings = []
+  if (result.contextFailures) result.warnings.push('생활 영향·관련 기사 처리 오류')
+  if (status.live && status.categories) {
+    const missing = Object.keys(status.categories).filter((c) => !status.categories[c])
+    if (missing.length) result.warnings.push('빈 분야 ' + missing.join('·'))
+  }
   if (result.failed) result.warnings.push('실패 회차 있음')
   if (result.partial) result.warnings.push('일부 작업 미완료')
   if (result.bodyPct !== null && result.bodyPct < 80) result.warnings.push('본문 수집률 80% 미만')

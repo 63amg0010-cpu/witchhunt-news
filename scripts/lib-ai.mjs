@@ -126,7 +126,7 @@ export async function callCodex(input, model, timeout, cli, schema) {
 
 const key = (row) =>
   createHash('sha256')
-    .update((updated(row) ? 'editorial-v3' : 'review-v2') + JSON.stringify(row))
+    .update((updated(row) ? 'editorial-v3.1' : 'review-v2') + JSON.stringify(row))
     .digest('hex')
 const idOf = (row) => row.eventId || row.id
 // 적용 직전 원문과 결과가 실제로 검수해 저장한 쌍과 같은지 한 번 더 확인한다.
@@ -137,7 +137,11 @@ export function reviewedRows(issues, dir = data) {
 }
 // 4건씩 처리하고 실패한 항목만 다시 요청한다. 반복 누락은 단독으로 한 번 더 확인한다.
 // 이미 완료된 응답은 원문까지 같은 경우에만 복구한다.
-export async function generate(rows, issues, { askAI = editor({}), dir = data, report } = {}) {
+export async function generate(
+  rows,
+  issues,
+  { askAI = editor({}), dir = data, report, extend, until = Infinity } = {},
+) {
   const trace = new Map(rows.map((r, i) => [idOf(r), { position: i + 1, reasons: [] }]))
   const repairs = new Map()
   const checkpoint = join(dir, issues ? 'issue-checkpoint.json' : 'summary-checkpoint.json')
@@ -156,80 +160,153 @@ export async function generate(rows, issues, { askAI = editor({}), dir = data, r
     saveJson(target, issues ? [...accepted.values()] : Object.fromEntries(accepted))
   }
   flush()
-  const deadline = Math.min(editingBy, Date.now() + (issues ? 12 : 25) * 60000)
+  const deadline = Math.min(editingBy, until, Date.now() + (issues ? 12 : 25) * 60000)
   let stop = false,
     empty = 0,
     reason = null,
     attempts = 0
-  for (const [round, size] of (issues ? [1, 1] : [4, 2, 2, 1]).entries()) {
-    const pending = rows.filter((r) => {
-      if (accepted.has(idOf(r))) return false
-      const history = trace.get(idOf(r)).reasons
-      if (['insufficient', 'uncertain', 'mismatch'].includes(history.at(-1))) return false
-      if (!issues && round === 2) return updated(r) && history.length === 2 && structural.has(history.at(-1))
-      if (!issues && size === 1)
-        return updated(r) && history.length >= 2 && history.slice(-2).every((reason) => reason === 'missing')
-      return true
-    })
-    const queue = []
-    for (const patch of [false, true]) {
-      const group = pending.filter((r) => repairs.has(idOf(r)) === patch)
-      for (let i = 0; i < group.length; i += size) queue.push(group.slice(i, i + size))
-    }
-    for (const batch of queue) {
-      if (stop) break
-      const left = deadline - Date.now()
-      if (left < 15000) {
-        reason = 'ai_timeout'
-        stop = true
-        break
-      }
-      const response = await askAI(
-        batch,
-        issues,
-        Math.min(left, issues ? 360000 : 420000),
-        batch.map((r) => trace.get(idOf(r)).reasons.at(-1)),
-        repairs,
+  const initial = rows.length
+  const goal = issues ? initial : null
+  let groupRows = rows.slice()
+  // 추가 후보도 동일한 마감과 검수, 체크포인트를 사용한다. 기사 8건, 해설 2건 한도.
+  for (let wave = 0; wave <= 8; wave++) {
+    if (wave) {
+      if (
+        stop ||
+        !extend ||
+        deadline - Date.now() < (issues ? 90000 : 60000) ||
+        (issues && accepted.size >= goal)
       )
-      attempts++
-      let found = new Map()
-      try {
-        found = parseResults(response.raw, batch, issues)
-      } catch {}
-      for (const row of batch) {
-        const id = idOf(row)
-        remember(row, found.get(id))
-        if (!found.has(id)) {
-          const history = trace.get(id)
-          history.reasons.push(code(response.failures?.get(id) || response.reason))
-          const plan = response.plans?.get(id)
-          if (!plan) repairs.delete(id)
-          if (plan) {
-            repairs.set(id, plan)
-            history.fields = [...(history.fields || []), plan.keys]
-            history.details = [
-              ...(history.details || []),
-              { attempt: history.reasons.length, fields: plan.details },
-            ]
+        break
+      const room = initial + (issues ? 2 : 8) - rows.length
+      if (!room) break
+      groupRows = extend(accepted)
+        .filter((r) => !trace.has(idOf(r)))
+        .slice(0, Math.min(room, issues ? 1 : 4))
+      if (!groupRows.length) break
+      for (const row of groupRows) {
+        rows.push(row)
+        trace.set(idOf(row), { position: rows.length, reasons: [] })
+        remember(row, validateResult(row, previous[key(row)]))
+      }
+      saveJson(join(dir, issues ? '_issue_in.json' : '_articles.json'), rows)
+      flush()
+    }
+    const sizes = wave ? [issues ? 1 : 4] : issues ? [1, 1] : [4, 2, 2, 1]
+    for (const [round, size] of sizes.entries()) {
+      const pending = groupRows.filter((r) => {
+        if (accepted.has(idOf(r))) return false
+        const history = trace.get(idOf(r)).reasons
+        if (['insufficient', 'uncertain', 'mismatch', 'verdict'].includes(history.at(-1))) return false
+        if (!issues && round === 2)
+          return updated(r) && history.length === 2 && structural.has(history.at(-1))
+        if (!issues && size === 1)
+          return (
+            updated(r) && history.length >= 2 && history.slice(-2).every((reason) => reason === 'missing')
+          )
+        return true
+      })
+      const queue = []
+      for (const patch of [false, true]) {
+        const group = pending.filter((r) => repairs.has(idOf(r)) === patch)
+        // 실제 첫 두 기사를 먼저 검사하고 형식 오류가 반복되면 작은 묶음을 유지한다.
+        if (extend && !wave && !round && !issues && !patch && group.length > 2) queue.push(group.splice(0, 2))
+        for (let i = 0; i < group.length; i += size) queue.push(group.slice(i, i + size))
+      }
+      let small = false
+      while (queue.length) {
+        const batch = queue.shift()
+        if (small && batch.length > 2) queue.unshift(batch.splice(2))
+        // 전 항목이 누락된 묶음은 작은 단위로 한 번 확인하고 연속 장애 시 중단한다.
+        if (
+          round > 0 &&
+          empty >= 3 &&
+          !accepted.size &&
+          [...trace.values()].every(
+            (h) => h.reasons.length && ['missing', 'format', 'verdict'].includes(h.reasons.at(-1)),
+          ) &&
+          [...trace.values()].some((h) => h.reasons.length >= 2)
+        ) {
+          stop = true
+          break
+        }
+        if (stop) break
+        const left = deadline - Date.now()
+        if (left < 15000) {
+          reason = 'ai_timeout'
+          stop = true
+          break
+        }
+        const response = await askAI(
+          batch,
+          issues,
+          Math.min(left, issues ? 360000 : 420000),
+          batch.map((r) => trace.get(idOf(r)).reasons.at(-1)),
+          repairs,
+        )
+        attempts++
+        let found = new Map()
+        try {
+          found = parseResults(response.raw, batch, issues)
+        } catch {}
+        for (const row of batch) {
+          const id = idOf(row)
+          remember(row, found.get(id))
+          if (!found.has(id)) {
+            const history = trace.get(id)
+            history.reasons.push(code(response.failures?.get(id) || response.reason))
+            const plan = response.plans?.get(id)
+            if (!plan) repairs.delete(id)
+            if (plan) {
+              repairs.set(id, plan)
+              history.fields = [...(history.fields || []), plan.keys]
+              history.details = [
+                ...(history.details || []),
+                { attempt: history.reasons.length, fields: plan.details },
+              ]
+            }
           }
         }
-      }
-      flush()
-      empty = found.size ? 0 : empty + 1
-      if (found.size < batch.length) {
-        reason = response.reason || 'ai_response'
+        flush()
+        if (extend && !wave && !round && !issues) {
+          small =
+            !found.size &&
+            batch.every((r) => {
+              const why = trace.get(idOf(r)).reasons.at(-1)
+              return structural.has(why) || ['missing', 'format', 'verdict'].includes(why)
+            })
+          if (attempts === 1 && report) {
+            report.probeSize = batch.length
+            report.probePassed = found.size
+          }
+        }
+        empty = found.size ? 0 : empty + 1
         if (
-          ['ai_login', 'ai_quota', 'ai_model', 'ai_missing'].includes(reason) ||
-          (!issues && empty >= 3 && !batch.some((r) => updated(r) && response.failures?.has(idOf(r))))
-        )
+          extend &&
+          !issues &&
+          !accepted.size &&
+          empty >= 3 &&
+          batch.every((r) => ['missing', 'format', 'verdict'].includes(trace.get(idOf(r)).reasons.at(-1)))
+        ) {
           stop = true
-        // 큰 묶음이 통째로 실패하면 작은 묶음부터 재시도한다.
-        if (!found.size && size === 4 && !batch.some(updated)) break
+        }
+        if (found.size < batch.length) {
+          reason = response.reason || 'ai_response'
+          if (
+            ['ai_login', 'ai_quota', 'ai_model', 'ai_missing'].includes(reason) ||
+            (!issues && empty >= 3 && !batch.some((r) => updated(r) && response.failures?.has(idOf(r))))
+          )
+            stop = true
+          // 큰 묶음이 통째로 실패하면 작은 묶음부터 재시도한다.
+          if (!found.size && size === 4 && !batch.some(updated)) break
+        }
+        console.log(`${issues ? '해설' : '요약'} ${accepted.size}/${rows.length}건 저장`)
       }
-      console.log(`${issues ? '해설' : '요약'} ${accepted.size}/${rows.length}건 저장`)
     }
   }
   if (report) {
+    report[issues ? 'issueRequests' : 'requested'] = rows.length
+    report[issues ? 'issueExtras' : 'summaryExtras'] = rows.length - initial
     report.diagnostics ??= {}
     const recovered = [...trace]
       .filter(([id, item]) => accepted.has(id) && item.reasons.length)
@@ -242,5 +319,9 @@ export async function generate(rows, issues, { askAI = editor({}), dir = data, r
       .filter(([id]) => !accepted.has(id))
       .map(([, item]) => item)
   }
-  return { count: accepted.size, attempts, reason: accepted.size === rows.length ? null : reason }
+  return {
+    count: accepted.size,
+    attempts,
+    reason: accepted.size === rows.length || (issues && accepted.size >= goal) ? null : reason,
+  }
 }

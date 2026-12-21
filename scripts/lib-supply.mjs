@@ -1,0 +1,57 @@
+import { isPublishable } from './lib-quality.mjs'
+import { isPrediction } from '../shared/feed.mjs'
+
+export const categories = ['정치', '경제', '사회', '국제', '주식', '크립토', '예측시장']
+export const minimum = 20
+export const maxAgeMs = (e) => (({ 주식: 3, 크립토: 3, 예측시장: 5 })[e.category] ?? 1.5) * 86400000
+export function inWindow(e, now) {
+  return [e.firstSeen, e.publishedAt].every((t) => !t || now - Date.parse(t) <= maxAgeMs(e))
+}
+export function categoryCounts(events) {
+  return Object.fromEntries(categories.map((c) => [c, events.filter((e) => e.category === c).length]))
+}
+export function supply(events, now = Date.now()) {
+  const ready = events.filter(isPublishable)
+  const remaining = (hours) => ready.filter((e) => inWindow(e, now + hours * 3600000)).length
+  return { categories: categoryCounts(ready), next6: remaining(6), next12: remaining(12) }
+}
+// 먼저 빈 분야를 한 건씩 채운 뒤 기존 기사 순서를 유지한다.
+export function prioritize(rows, counts) {
+  const first = new Set()
+  for (const c of categories) {
+    if (counts[c]) continue
+    const row = rows.find((r) => r.category === c)
+    if (row) first.add(row)
+  }
+  return [...first, ...rows.filter((r) => !first.has(r))]
+}
+// 이미 완성된 기사에 관점 비교만 추가할 때는 새 기사로 세지 않는다.
+export function refill(events, reserve, now = Date.now()) {
+  const current = new Map(events.map((e) => [e.id, e]))
+  return (accepted) => {
+    const updated = new Map(current)
+    let added = 0
+    for (const [id, v] of accepted) {
+      const e = current.get(id)
+      if (!e) continue
+      if (!isPublishable(e)) added++
+      const next = { ...e, ...v }
+      if (next.category === '예측시장' && !isPrediction(v.headline || e.title, v.summary))
+        next.category = '사회'
+      updated.set(id, next)
+    }
+    const { categories: counts, next12 } = supply([...updated.values()], now)
+    const choices = prioritize(reserve, counts)
+    const holes = new Set(choices.filter((r) => !counts[r.category]).map((r) => r.category))
+    const count = Math.min(4, Math.max(minimum - next12, holes.size, added ? 0 : 1))
+    const batch = choices.slice(0, count)
+    for (const r of batch) reserve.splice(reserve.indexOf(r), 1)
+    return batch
+  }
+}
+
+export function issueStrength(row) {
+  const text = row.mainText
+  const distinct = new Set(text.split(/(?<=[.!?])\s+/).filter((s) => s.length >= 12))
+  return Math.min(22, distinct.size) * 100 + Math.min(2000, text.length) / 20 + (row.otherText ? 25 : 0)
+}

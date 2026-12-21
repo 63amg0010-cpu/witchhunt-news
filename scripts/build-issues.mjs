@@ -1,9 +1,10 @@
+import { issueStrength } from './lib-supply.mjs'
 import { dateMap } from './lib-dates.mjs'
 import { similarTitle, uniqueIssues } from '../shared/topics.mjs'
 // =====================================================================
 // 이슈 해설 대상 고르기 + 자료 수집 → _issue_in.json
 //   - 이미 해설이 있는 이슈는 건너뛴다(매 회차 새로 쓰지 않음 = 토큰 절약).
-//   - 아직 해설 없는 '큰 이슈'만 최대 2건 뽑아 기사 본문까지 모은다.
+//   - 아직 해설 없는 '큰 이슈'만 예비 후보 포함 최대 4건 뽑아 기사 본문까지 모은다.
 //   - 특정 사건을 지정해 만들고 싶으면:  node scripts/build-issues.mjs <eventId>
 // =====================================================================
 import { readFileSync, existsSync } from 'node:fs'
@@ -56,7 +57,7 @@ if (wanted) {
 
 const out = []
 for (const e of picked) {
-  if (out.length >= MAX_NEW) break
+  if (out.length >= MAX_NEW * 2 || Number(process.env.WITCHHUNT_STEP_END) - Date.now() < 20000) break
   if (out.some((row) => similarTitle(row.title, e.title, true))) continue
   const primary = await primaryBody(e)
   if (!primary) continue
@@ -86,6 +87,9 @@ for (const e of picked) {
   console.log(`  ${e.id} 본문 ${main.length}자 / 보조 ${otherText.length}자 | ${e.title.slice(0, 30)}`)
 }
 
+out.sort((a, b) => issueStrength(b) - issueStrength(a))
+if (process.env.WITCHHUNT_WORK) saveJson(join(ROOT, 'issue-reserve.json'), out.slice(MAX_NEW))
+out.splice(MAX_NEW)
 saveJson(join(ROOT, '_issue_in.json'), out)
 console.log(
   `✅ _issue_in.json 저장 (해설 만들 이슈 ${out.length}건 / 이미 해설 있는 이슈 ${coveredIds.size}건은 건너뜀)`,
