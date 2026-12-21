@@ -67,9 +67,30 @@ export function validateResult(row, value, fail = () => null) {
     }
     return issue
   }
+  // 문장 배열과 이전 문자열을 같은 저장 형식으로 통일한다. 잘린 항목은 건너뛰지 않는다.
+  const fields = {}
+  for (const key of ['summary', 'background']) {
+    const raw = value[key]
+    if (!updated(row)) {
+      fields[key] = prepared(raw)
+      continue
+    }
+    const lines = Array.isArray(raw) ? raw : [raw]
+    if (!lines.length || lines.length > 10 || lines.some((x) => typeof x !== 'string' || !x.trim()))
+      return fail(key + '_type')
+    const normalized = []
+    for (const line of lines) {
+      const text = prepared(line)
+        .replace(/。/g, '.')
+        .replace(/다\.(?=[가-힣])/g, '다. ')
+      if (!korean(text) || /(?:\.\.\.|…|⋯)[.!?]?$/.test(text)) return fail(key + '_invalid')
+      if (!/[.!?]$/.test(text)) return fail(key + '_end')
+      normalized.push(text)
+    }
+    fields[key] = normalized.join(' ')
+  }
   const result = {
-    summary: prepared(value.summary),
-    background: prepared(value.background),
+    ...fields,
     importance: value.importance,
     category,
   }

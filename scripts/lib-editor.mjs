@@ -1,3 +1,4 @@
+import { draftSchema } from './lib-draft-format.mjs'
 import { updated, evidenceUnits } from './lib-copy.mjs'
 import { patchPrompt, patchDraft, repairPlan } from './lib-repair.mjs'
 import { join } from 'node:path'
@@ -40,6 +41,7 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
   let active = models.includes(previous.active) ? previous.active : original
   report.model = active
   if (!compare && previous.comparison) report.comparison = previous.comparison
+  let schemaSupported = true
   report.aiCalls = 0
   report.reviewed = 0
   report.rejected = 0
@@ -83,17 +85,33 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
       return null
     }
     const end = Date.now() + timeout
-    async function request(model, input) {
+    const format = issues || patching ? undefined : draftSchema(rows)
+    async function request(model, input, schema) {
       const left = end - Date.now()
       if (left < 10000) return { raw: '', reason: 'ai_timeout' }
       report.aiCalls++
-      return call(input, model, Math.min(left, issues ? 240000 : 155000))
+      const result = await call(
+        input,
+        model,
+        Math.min(left, issues ? 240000 : 155000),
+        schemaSupported ? schema : undefined,
+      )
+      if (
+        schemaSupported &&
+        schema &&
+        ['schema_unsupported', 'ai_response', 'ai_output'].includes(result.reason) &&
+        !result.raw
+      ) {
+        schemaSupported = false
+        return request(model, input)
+      }
+      return result
     }
     const input = patching ? patchPrompt(rows, repairs) : writePrompt(rows, issues, feedback)
-    let main = await request(active, input)
+    let main = await request(active, input, format)
     if (main.reason === 'ai_model' && !main.raw) {
       for (const other of [fallback, original, candidate].filter((m) => m !== active)) {
-        const attempt = await request(other, input)
+        const attempt = await request(other, input, format)
         if (attempt.raw && parse(attempt).size) {
           active = other
           report.model = active
@@ -117,7 +135,7 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
       end - Date.now() > 180000
     ) {
       compare = false
-      const second = await request(comparisonModel, input)
+      const second = await request(comparisonModel, input, format)
       versus = drafts(second, rows, false)
       report.comparison = {
         at: now,

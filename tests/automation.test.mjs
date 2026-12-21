@@ -231,6 +231,13 @@ test(
  if(rows.options){fs.writeFileSync('answer.json',JSON.stringify({c0:{supported:true,safe:true,direct:true}}));process.exit(0)}
  if(rows[0].fresh){fs.writeFileSync('answer.json',JSON.stringify([{from:1,first:1,kind:'life',topic:'교원 보호',question:'대책이 확정됐나요?',answer:'교육위원회에서 논의한 단계예요.'}]));process.exit(0)}
  const draft={...${JSON.stringify(summary)},headline:'국회 교육위원회, 교원 보호 대책 논의', summary:'국회 교육위원회는 교원 보호 대책을 논의했다.',background:'폭언 피해가 이어지자 교사들이 지원을 요청했다.'}
+ if(!rows[0].drafts){
+   const at=process.argv.indexOf('--output-schema')
+   if(at<0)process.exit(2)
+   const schema=JSON.parse(fs.readFileSync(process.argv[at+1],'utf8'))
+   if(schema.required.length!==rows.length||schema.properties[rows[0].id].anyOf[0].properties.summary.minItems!==1)process.exit(3)
+   draft.summary=[draft.summary]
+ }
  const answer=rows[0].drafts?rows.flatMap(r=>r.drafts.map(d=>[d.key,{facts:true,people:true,numbers:true,context:true,readable:true,score:4,quote:r.source.text.slice(0,23),aligned:true,neutral:true,fix:[],evidence:Object.fromEntries(Object.keys(d.units).map(key=>[key,{source:'text',quote:key.startsWith('background')?draft.background:draft.summary}]))}])):rows.map(r=>[r.id,draft])
  fs.writeFileSync('answer.json',JSON.stringify(Object.fromEntries(answer)))
  `,

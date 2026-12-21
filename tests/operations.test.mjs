@@ -275,4 +275,42 @@ test('과거 응답은 회차와 입력이 일치할 때만 재검사하고 원�
   )
   assert.match(audit.results[0].observed[0], /누락/)
   assert.match(audit.results[1].observed[0], /사실관계/)
+  // 요약에서 멈춘 회차에는 이전 실행의 이슈 파일이 남아 있다.
+  const stopped = readJson(join(root, 'status.json'))
+  delete stopped.issueRequests
+  delete stopped.issues
+  saveJson(join(root, 'status.json'), stopped)
+  const v3 = { ...summary, editorialVersion: 3, title: '새 도서관 예산 승인' }
+  saveJson(join(root, 'work', '_articles.json'), [v3])
+  sample(
+    'draft',
+    [
+      {
+        ...v3,
+        summaryCount: [1, 2],
+        importantCount: [1, 2],
+        backgroundCount: [1, 1],
+        maxChars: 110,
+        requiredNumbers: [],
+      },
+    ],
+    {
+      [summary.id]: {
+        headline: v3.title,
+        summary: ['시의회가 도서관 예산을 승인했다.'],
+        background: '주민들이 청원서를 제출했다.',
+        importance: 6,
+      },
+    },
+    timestamp,
+  )
+  const retry = spawnSync(process.execPath, ['scripts/audit-rejections.mjs', 'audit-1533'], {
+    cwd: dir,
+    encoding: 'utf8',
+  })
+  assert.equal(retry.status, 0, retry.stderr)
+  const rows = JSON.parse(retry.stdout).results
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].arrayDraftsParsed, 1)
+  assert.doesNotMatch(retry.stdout, /private|도서관|청원서/)
 })

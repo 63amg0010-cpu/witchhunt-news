@@ -61,6 +61,8 @@ function audit() {
     }
   const results = []
   for (const issues of [false, true]) {
+    // 요약 단계에서 종료된 회차의 work에는 직전 회차 해설 파일이 남을 수 있다.
+    if (issues && status.issueRequests == null && status.issues == null) continue
     const source = input(issues ? '_issue_in' : '_articles')
     const saved = input(issues ? '_issue_out' : '_summaries')
     const kept = new Set(issues ? saved.map((x) => x.eventId) : Object.keys(saved))
@@ -74,6 +76,7 @@ function audit() {
       if (kept.has(id)) continue
       const failures = []
       let matched = 0
+      let restored = 0
       function fail(reason) {
         failures.push(labels[reason])
         return null
@@ -115,7 +118,18 @@ function audit() {
                 draft = patchDraft(row, match, item.patch)
                 if (!draft) fail('patch')
               }
-            } else draft = parseResults(answer, [row], issues, (_, key) => fail(key)).get(id)
+            } else {
+              draft = parseResults(answer, [row], issues, (_, key) => fail(key)).get(id)
+              if (!issues && draft) {
+                const parsed = JSON.parse(
+                  answer
+                    .trim()
+                    .replace(/^```(?:json)?\s*/i, '')
+                    .replace(/\s*```$/, ''),
+                )
+                if (Array.isArray(parsed[id]?.summary) || Array.isArray(parsed[id]?.background)) restored++
+              }
+            }
             if (draft) screen(row, draft, fail)
           } catch {
             fail('format')
@@ -126,6 +140,7 @@ function audit() {
         type: issues ? '해설' : '요약',
         position: i + 1,
         matched,
+        ...(restored ? { arrayDraftsParsed: restored } : {}),
         observed: failures.length ? failures : [labels.unknown],
       })
     }

@@ -23,6 +23,20 @@ function plain(v) {
 export function screen(row, v, fail = () => null) {
   if (!v) return null
   if (updated(row)) {
+    // 문장 수 오류는 문장 하나를 교체해도 해결되지 않으므로 부분 교정보다 먼저 검사한다.
+    if (!row.eventId) {
+      const { main, bg } = limits(row, v.importance)
+      for (const [field, [min, max]] of [
+        ['summary', main],
+        ['background', bg],
+      ]) {
+        if (typeof v[field] !== 'string' || !v[field]) return fail(field + '_type')
+        if (!/[.!?]$/.test(v[field])) return fail(field + '_end')
+        const count = sentences(v[field]).length
+        if (count < min) return fail(field + '_short')
+        if (count > max) return fail(field + '_long')
+      }
+    }
     const bad = preflight(row, v, editorialNoise)
     if (bad.size) return fail(bad.values().next().value, [...bad.keys()], Object.fromEntries(bad))
   }
@@ -58,9 +72,11 @@ export function screen(row, v, fail = () => null) {
       return fail('repeat')
     return v
   }
-  const bounds = limits(row, v.importance)
-  if (!complete(v.summary, ...bounds.main)) return fail('summary')
-  if (!complete(v.background, ...bounds.bg)) return fail('background')
+  if (!updated(row)) {
+    const bounds = limits(row, v.importance)
+    if (!complete(v.summary, ...bounds.main)) return fail('summary')
+    if (!complete(v.background, ...bounds.bg)) return fail('background')
+  }
   if (repeats([v.summary, v.background])) return fail('repeat')
   if (!updated(row) && !groundedNumbers(v.summary + ' ' + v.background, row.text)) return fail('units')
   if (v.viewLeft) {
@@ -128,7 +144,7 @@ score는 1~5 정수입니다. 사실 오류는 1, 근거 부족은 2, 핵심 누
 quote는 핵심 증거를 text 또는 mainText에서 12~45자로 그대로 발췌합니다. 비교의 leftQuote와 rightQuote도 각 해당 본문에서 똑같이 발췌합니다.
 aligned는 원제목의 핵심 사건·인물·질문과 수치에 답하고 새 headline과 첫 문장이 같은 사실을 전할 때만 true입니다. 원제목의 과장·반올림은 본문으로 바로잡으세요. neutral은 제목과 내용이 중립적이고 칼럼·의혹·전망·인용 주체가 구분될 때만 true입니다. 해설은 제목과 한 줄 요약을 같은 방식으로 검사합니다.
 summary와 background 및 headline은 text만 근거로 삼으세요. views 속 다른 기사의 정보가 섞이면 context=false입니다. 해설은 문장마다 mainText 또는 otherText 중 한 곳에서 확인하세요. 날짜 변환은 해당 원문의 dates 또는 otherDates만 인정합니다. 사건 발생일과 발표일, 조사 응답자와 회사 수, 전체와 사례의 범위가 달라지면 탈락입니다. 어려운 전문용어나 약칭은 풀이하거나 쉬운 말로 전한 경우에만 readable=true입니다.
-각 초안의 units에 명시한 키를 빠짐없이 evidence에 담으세요. 근거는 해당 문장의 핵심 주장을 실제 뒷받침하는 원문 연속 구절로 공백 제외 최소 8자, 가급적 12~50자입니다. 문장에 나온 날짜와 수치는 모두 근거 안에 포함해야 합니다. 필요하면 evidence 안의 quote에 같은 본문의 구절을 최대 3개까지 문자열 배열로 넣으세요. 근거가 없거나 수정해야 하는 문장은 fix에 정확한 키를 넣고 해당 검사도 false로 하세요. 문제 없으면 fix는 빈 배열입니다.
+각 초안의 units에 명시한 키를 빠짐없이 evidence에 담으세요. 근거는 해당 문장의 핵심 주장을 실제 뒷받침하는 원문 연속 구절로 공백 제외 최소 8자, 가급적 12~50자입니다. 문장에 나온 날짜와 수치는 모두 근거 안에 포함해야 합니다. 필요하면 evidence 안의 quote에 같은 본문의 구절을 최대 3개까지 문자열 배열로 넣으세요. 근거가 없거나 수정해야 하는 문장은 fix에 정확한 키를 넣고 해당 검사도 false로 하세요. 문제 없으면 fix는 빈 배열입니다. headline.0, 모든 summary와 background 문장, 해설의 제목, 용어와 해석까지 units의 키 개수와 evidence의 키 개수가 같은지 확인하세요. 주제나 용어명만 인용하지 말고 그 내용을 설명하는 문장을 발췌하세요. 다른 출처의 문장을 합치지 마세요.
 비교는 같은 사건(sameEvent)에서 보도 관점 자체에 차이(reportingDifference)가 있어야 합니다. 인용된 두 사람의 주장만 다른 경우 speakerOnly=true입니다. 단순 발언 차이는 탈락시켜도 본문은 별개로 평가합니다.
 출력은 오직 JSON 객체 {"항목key":{"aligned":true,"neutral":true,"fix":[],"sameEvent":false,"reportingDifference":false,"speakerOnly":false,"evidence":{"summary.0":{"source":"text","quote":"실제 원문에서 발췌한 근거"}},"facts":true,"people":true,"numbers":true,"context":true,"readable":true,"score":4,"quote":"핵심 원문 구절","contrast":false,"leftQuote":"","rightQuote":""}} 형식입니다.
 ${JSON.stringify(batch)}`
