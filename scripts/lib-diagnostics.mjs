@@ -5,7 +5,7 @@ export const labels = Object.freeze({
   survey: '조사 대상 또는 기간 누락',
   baseline: '직전 조사 대비 변화 또는 비교 기준 누락',
   cohort: '추적 통계의 기준 연도·대상 또는 종료 시점 누락',
-  wording: '금액과 비교 대상이 모호한 한국어 표현',
+  wording: '어색한 한국어 표현 또는 주어·서술어 반복',
   semantic_repeat: '같은 의미의 요약 문장 반복',
   missing_reason: '조사 결과의 구체적인 이유 누락',
   definition: '통계 대상의 분류 기준 누락',

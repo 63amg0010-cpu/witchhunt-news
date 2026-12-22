@@ -1,5 +1,6 @@
 // 기존 검수본에 한해 기사 관계와 생활 해설을 별도로 편집한다.
 // 모델은 표시할 주소나 출처 이름을 정할 수 없다. 번호는 이 회차 안에서만 사용한다.
+import { accurateQuotes } from './lib-desk.mjs'
 import { echoes } from './lib-reader.mjs'
 import { sourceKey } from '../shared/feed.mjs'
 import { sentences } from './lib-copy.mjs'
@@ -71,6 +72,7 @@ export function candidates(rows, output) {
       }
       if (refs.filter((i) => i > a.printed).length > 1) continue
       const basis = refs.map((i) => line(a, i)).join(' ')
+      if (!accurateQuotes([topic, question, answer].join(' '), basis)) continue
       if (!groundedNumbers([topic, question, answer].join(' '), basis) || hasRelative(basis)) continue
       out.push({ from, kind, topic, question, answer, refs })
     } else {

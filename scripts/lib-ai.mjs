@@ -146,7 +146,7 @@ export async function callCodex(input, model, timeout, cli, schema) {
 
 const key = (row) =>
   createHash('sha256')
-    .update((updated(row) ? 'editorial-v4.1' : 'review-v2') + JSON.stringify(row))
+    .update((updated(row) ? 'editorial-v4.2' : 'review-v2') + JSON.stringify(row))
     .digest('hex')
 const idOf = (row) => row.eventId || row.id
 // 적용 직전 원문과 결과가 실제로 검수해 저장한 쌍과 같은지 한 번 더 확인한다.

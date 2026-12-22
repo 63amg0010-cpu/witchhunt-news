@@ -28,12 +28,13 @@ function Impact({ event }: { event: NewsEvent }) {
   const [topic, setTopic] = useState('')
   const [open, setOpen] = useState(false)
   const evidenceId = useId()
-  const url = sourceKey(event.summarySourceUrl)
   const topics = event.life
     ?.filter((item) => item.basis && item.question && item.answer && item.topic)
     .slice(0, 2)
   const current = topics?.find((item) => item.topic === topic) ?? topics?.[0]
-  if (!topics || !current || !url) return null
+  const url = sourceKey(current?.sourceUrl || event.summarySourceUrl)
+  const report = allReports(event).find((a) => sourceKey(a.url) === url)
+  if (!topics || !current || !url || (current.sourceUrl && !report)) return null
   return (
     <section className="context-card card">
       <h2>
@@ -76,8 +77,8 @@ function Impact({ event }: { event: NewsEvent }) {
         <div className="context-evidence" hidden={!open} id={evidenceId}>
           <small>근거가 된 기사 요약</small>
           <p>{current.basis}</p>
-          <a href={event.summarySourceUrl} target="_blank" rel="noreferrer">
-            {outlet(event)} 원문 보기 <span aria-hidden="true">↗</span>
+          <a href={url} target="_blank" rel="noreferrer">
+            {report?.outlet} 원문 보기 <span aria-hidden="true">↗</span>
           </a>
         </div>
       </div>

@@ -40,7 +40,7 @@ function bodyBlocks(html) {
     const skip =
       top?.skip ||
       /^(?:nav|header|footer|aside|figure|figcaption|form|button|video|picture|table)$/.test(tag) ||
-      /prev-next-links|mainnews[_-]add|copyright|promotion|banner|dablewidget|outbrain|taboola|ranking[_-]?news|ai[_-]?summary|popular[_-]?news|top[_-]?news|more[_-]?news|hot[_-]?news|recommendation|related|relation\b|recommend|reporter|byline|imgfloating|caption|article_report|(?:^|[ _-])(?:ad\d*|ads|sns|share|comment|photo|video)(?:$|[ _-])/i.test(
+      /native[_-]?ad|sponsored|ad[_-]?(?:area|container|slot)|news[_-]?(?:pick|ranking)|prev-next-links|mainnews[_-]add|copyright|promotion|banner|dablewidget|outbrain|taboola|ranking[_-]?news|ai[_-]?summary|popular[_-]?news|top[_-]?news|more[_-]?news|hot[_-]?news|recommendation|related|relation\b|recommend|reporter|byline|imgfloating|caption|article_report|(?:^|[ _-])(?:ad\d*|ads|sns|share|comment|photo|video)(?:$|[ _-])/i.test(
         labels,
       )
     let block = top?.block
@@ -77,9 +77,15 @@ export function cleanBody(text) {
       if (n >= 160) text = end.slice(-n)
     }
   }
-  const body = text
-    .replace(/&(?:lsquo|rsquo);/gi, "'")
-    .replace(/&(?:ldquo|rdquo);/gi, '"')
+  // 본문 뒤 경계가 사라진 추천 제목 목록은 인용·말줄임이 여러 번 나오고 서술문이 없을 때만 제거한다.
+  const tail = text.match(/다\.\s+(['‘“"][^.!?\n]{2,80}(?:\.{3}|…)[\s\S]{20,900})$/)?.[1]
+  if (tail && (tail.match(/\.{3}|…/g) || []).length >= 3 && !/[다요죠][.!?]/.test(tail))
+    text = text.slice(0, -tail.length)
+  const body = decodeEntities(text)
+    .replace(
+      /(?:\[\s*내안의\s*AI\s*본성\s*분석|[▶☞]\s*(?:추천|관련)\s*(?:뉴스|기사)|함께\s*읽으면\s*좋은\s*(?:기사|뉴스))[\s\S]*/,
+      '',
+    )
     .replace(/^.{0,700}?AI가 자동 생성한 요약으로 정확하지 않을 수 있어요[.!]?\s*/, '')
     .replace(
       /(?:▷\s*카카오톡\s*[:：]|실시간 뜨거운 관심을 받는 뉴스|실시간 뜨거운 관심을 받고 있는 뉴스|©['"‘“]?5개국어|\[.{1,35}생성형 AI가 함께 작성한 기사|기사 반응 MBTI 확인).*/,
@@ -112,7 +118,7 @@ function readable(raw) {
   const seen = new Set()
   for (const line of lines) {
     if (
-      /^(?:무단 전재|저작권자|■\s*제보하기|관련\s*기사|많이 본|Copyright|ⓒ|▶\s*관련|기자 프로필|[※■]?\s*기사\s*제보)/i.test(
+      /^(?:무단 전재|저작권자|■\s*제보하기|관련\s*기사|많이 본|추천\s*(?:기사|뉴스)\s*$|함께\s*읽으면\s*좋은|Copyright|ⓒ|▶\s*관련|기자 프로필|[※■]?\s*기사\s*제보)/i.test(
         line,
       )
     )

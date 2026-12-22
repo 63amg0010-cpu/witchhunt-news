@@ -3,12 +3,31 @@ import { updated } from './lib-copy.mjs'
 // 생성 직후와 배포 직전에 동일한 기준을 쓴다.
 const categories = new Set(['정치', '경제', '사회', '국제', '주식', '크립토', '예측시장'])
 export function decodeEntities(text) {
-  const names = { quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ', amp: '&', middot: '·', hellip: '…' }
-  return text.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (token, name) => {
-    if (!name.startsWith('#')) return Object.hasOwn(names, name) ? names[name] : token
-    const n = name[1].toLowerCase() === 'x' ? parseInt(name.slice(2), 16) : Number(name.slice(1))
-    return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '�'
-  })
+  const names = {
+    quot: '"',
+    apos: "'",
+    lt: '<',
+    gt: '>',
+    nbsp: ' ',
+    amp: '&',
+    middot: '·',
+    hellip: '…',
+    ldquo: '“',
+    rdquo: '”',
+    lsquo: '‘',
+    rsquo: '’',
+    ndash: '–',
+    mdash: '—',
+  }
+  return text
+    .replace(/&amp;(?=(?:hellip|middot|ldquo|rdquo|lsquo|rsquo|quot|nbsp|amp|#\d+);)/gi, '&')
+    .replace(/(?:&)?hellip;/gi, '…')
+    .replace(/[\u200B\uFEFF]/g, '')
+    .replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (token, name) => {
+      if (!name.startsWith('#')) return Object.hasOwn(names, name) ? names[name] : token
+      const n = name[1].toLowerCase() === 'x' ? parseInt(name.slice(2), 16) : Number(name.slice(1))
+      return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '�'
+    })
 }
 function clean(value) {
   if (typeof value !== 'string') return ''
@@ -24,7 +43,7 @@ export function summaryBroken(ev) {
   return !korean(s) || !/[.!?]$/.test(s) || /(?:\.\.\.|…|⋯)[.!?]?$/.test(s) || s !== ev.summary
 }
 export const editorialNoise =
-  /(?:제공된|제공받은|주어진|제공)\s*(?:자료|기사|본문|원문|텍스트|내용|정보|뉴스)|(?:본문|원문)(?:만으로|에서는|에는|을 참고)|(?:자료|정보)가 부족|(?:AI|인공지능)로서|무단\s*전재|기자\s*프로필|구독자 전용|프리미엄 콘텐츠|기사\s*제보/i
+  /(?:제공된|제공받은|주어진|제공)\s*(?:자료|기사|본문|원문|텍스트|내용|정보|뉴스)|(?:본문|원문)(?:만으로|에서는|에는|을 참고)|(?:자료|정보)가 부족|(?:AI|인공지능)로서|무단\s*전재|기자\s*프로필|구독자 전용|프리미엄 콘텐츠|기사\s*제보|내안의\s*AI\s*본성\s*분석|(?:▶|☞)\s*(?:추천|관련)\s*(?:뉴스|기사)|(?:함께\s*읽으면\s*좋은|많이\s*본)\s*(?:뉴스|기사)/i
 export function isPublishable(ev) {
   const b = clean(ev.background)
   return (

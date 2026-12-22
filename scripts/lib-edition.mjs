@@ -1,5 +1,6 @@
 import { staleQuote } from './lib-closing.mjs'
-import { isPublishable } from './lib-quality.mjs'
+import { preflight } from './lib-copy.mjs'
+import { isPublishable, editorialNoise } from './lib-quality.mjs'
 import { readerProblems } from './lib-reader.mjs'
 import { followups, unrelated } from '../shared/story.mjs'
 import { sourceKey } from '../shared/feed.mjs'
@@ -21,7 +22,16 @@ export function inspectEdition(feed, rows, proof) {
     checked++
     const fresh = !!feed.summarizedAt && feed.summarizedAt === e.summarizedAt
     const row = fresh ? sources.get(e.id) : null
-    const reasons = new Set(readerProblems(row, e).values())
+    // 새 요약은 저장된 필드만 다시 만들어 작성 때와 같은 원문·분량·편집 검사를 통과시킨다.
+    const checks =
+      row?.editorialVersion === 4
+        ? preflight(
+            row,
+            { headline: e.title, summary: e.summary, background: e.background, importance: e.importance },
+            editorialNoise,
+          )
+        : readerProblems(row, e)
+    const reasons = new Set(checks.values())
     if (e.reviewVersion !== 2) reasons.add('verdict')
     if (fresh) {
       const original = sourceKey(row?.sourceUrl)

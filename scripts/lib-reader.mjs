@@ -1,3 +1,4 @@
+import { deskProblems } from './lib-desk.mjs'
 // 독자가 한 화면에서 읽을 때 빠뜨리기 쉬운 시점, 조사 기준, 문장 관계를 점검한다.
 const clock = /(?:오전|오후)\s*\d{1,2}시(?:\s*\d{1,2}분)?|(?:[01]?\d|2[0-3]):[0-5]\d/g
 const intraday = /장\s*초반|장중|개장|거래되고|거래됐다|시세|상장 첫날|오전\s*\d+시|오후\s*\d+시/
@@ -153,6 +154,7 @@ export function readerProblems(row, copy) {
       flag('summary.0', 'cohort')
   }
   if (row?.editorialVersion === 4) {
+    deskProblems(row,copy,flag)
     if (
       /조사|응답/.test(source) &&
       /주요 이유|이유로는|이유로 .*꼽/.test(source) &&

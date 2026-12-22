@@ -1,3 +1,4 @@
+import { accurateQuotes, closingRate } from './lib-desk.mjs'
 import { depth } from './lib-depth.mjs'
 import { readerProblems } from './lib-reader.mjs'
 import { decimal, groundedNumbers, hasRelative, datedText } from './lib-dates.mjs'
@@ -58,6 +59,7 @@ export function keyNumbers(title, source) {
   const key =
     (title || '').replace(/(\d),(?=\d{3}\b)/g, '$1').match(/\d+(?:\.\d+)?\s*(?:%|명|건|가구|척|거래일)/g) ||
     []
+  const rate = key.filter((t) => t.endsWith('%')).length === 1 ? closingRate(title, source) : null
   return [
     ...new Set(
       key.flatMap((token) => {
@@ -66,6 +68,14 @@ export function keyNumbers(title, source) {
           source.replace(/(\d),(?=\d{3}\b)/g, '$1').match(/\d+(?:\.\d+)?\s*(?:%|명|건|가구|척|거래일)/g) || []
         ).map((t) => t.replace(/\s/g, ''))
         const exact = token.replace(/\s/g, '')
+        if (unit === '%' && rate) {
+          const value = Math.abs(parseFloat(rate))
+          if (
+            value === parseFloat(exact) ||
+            (!exact.includes('.') && [Math.floor(value), Math.round(value)].includes(parseFloat(exact)))
+          )
+            return [rate]
+        }
         const same = all.find((t) => decimal(t) === decimal(exact))
         if (same) return [same]
         const close = all.filter(
@@ -82,8 +92,13 @@ export function keyNumbers(title, source) {
 }
 export function matchesTitle(row, v) {
   const clean = (s) => s.replace(/(\d),(?=\d{3}\b)/g, '$1').replace(/\s+/g, '')
-  const found = clean(v.summary).match(/\d+(?:\.\d+)?(?:%|명|건|가구|척|거래일)/g) || []
-  return keyNumbers(row.title, row.text).every((token) => found.some((t) => decimal(t) === decimal(token)))
+  const found =
+    clean(v.summary)
+      .replace(/−/g, '-')
+      .match(/[+-]?\d+(?:\.\d+)?(?:%|명|건|가구|척|거래일)/g) || []
+  return keyNumbers(row.title, row.text).every((token) =>
+    found.some((t) => decimal(/^[+-]/.test(token) ? t : t.replace(/^[+-]/, '')) === decimal(token)),
+  )
 }
 export function validHeadline(v) {
   return (
@@ -107,6 +122,8 @@ export function preflight(row, v, noise) {
       )
     )
       bad.set(key, 'noise')
+    else if (row.eventId && ![row.mainText, row.otherText].some((s) => s && accurateQuotes(line, s)))
+      bad.set(key, 'evidence')
     else if (hasRelative(line)) bad.set(key, 'relative')
     else if (!groundedLine(row, line))
       bad.set(key, /\d\s*[년월일]|[0-9][./-][0-9]/.test(line) ? 'date' : 'units')
@@ -154,6 +171,8 @@ export function missingEvidence(row, v, verdict, anchored) {
       !quotes.length ||
       quotes.length > 3 ||
       quotes.some((q) => !anchored(q, text)) ||
+      !accurateQuotes(units[key], text) ||
+      !accurateQuotes(units[key], quotes.join(' ; '), true) ||
       !groundedNumbers(units[key], datedText(quotes.join(' ; '), dates))
     )
   })

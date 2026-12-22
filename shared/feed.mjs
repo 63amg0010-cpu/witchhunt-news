@@ -11,7 +11,7 @@ export function isPrediction(title, summary = '') {
 // 검색 순번은 회차마다 바뀐다. 원문 주소로 식별하고 병합 시 기존 사건 번호를 보존한다.
 export function sourceKey(raw) {
   try {
-    const url = new URL(raw)
+    const url = new URL(typeof raw === 'string' ? raw.replace(/&amp;(?=[\w.-]+=)/gi, '&') : raw)
     if (!['https:', 'http:'].includes(url.protocol)) return ''
     url.hash = ''
     for (const k of [...url.searchParams.keys()]) {
@@ -54,8 +54,8 @@ export function verifyViews(event) {
   if (!event.views) return
   for (const [side, lean] of [['left', 'prog'], ['right', 'cons']]) {
     const v = event.views[side]
-    const article = event.articles.find(a => a.lean === lean && v?.lean === lean && a.outlet === v.outlet
-      && (v.sourceUrl ? sourceKey(v.sourceUrl) === sourceKey(a.url) : a.id === v.articleId))
+    const article = [...event.articles, ...(event.history || [])].find(a => a.lean === lean && v?.lean === lean && a.outlet === v.outlet
+      && (v.sourceUrl ? sourceKey(v.sourceUrl) && sourceKey(v.sourceUrl) === sourceKey(a.url) : a.id === v.articleId))
     if (!article || !v.text?.trim()) {
       delete event.views
       return
@@ -80,7 +80,9 @@ export function prepareEvent(event) {
     const key = sourceKey(article.url)
     const lean = outlets.get(article.outlet)
     if (!key || !lean || !article.title || archive.has(key)) continue
-    const a = { ...article, lean, id: sourceId('a-', key) }
+    const a = { ...article, lean, id: sourceId('a-', key),
+      title: article.title.replace(/(?:&(?:amp;)?)?hellip;/gi, '…'),
+      url: article.url.replace(/&amp;(?=[\w.-]+=)/gi, '&') }
     archive.set(key, a)
     const prev = byOutlet.get(a.outlet)
     if (!prev || (Date.parse(a.publishedAt) || 0) > (Date.parse(prev.publishedAt) || 0)) byOutlet.set(a.outlet, a)
@@ -98,6 +100,11 @@ export function prepareEvent(event) {
   if (event.category === '예측시장' && !isPrediction(event.title, event.summary)) event.category = '사회'
   event.outletCount = excluded ? event.articles.length : Math.max(event.articles.length, event.outletCount || 0)
   verifyViews(event)
+  if (event.life) {
+    const sources = new Set([...event.articles, ...(event.history || [])].map(a => sourceKey(a.url)))
+    event.life = event.life.filter(item => !item.sourceUrl || sources.has(sourceKey(item.sourceUrl)))
+    if (!event.life.length) delete event.life
+  }
   return event
 }
 
@@ -161,10 +168,33 @@ function connected(a, b) {
     link.source && link.source === b.summarySourceUrl && link.source !== a.summarySourceUrl)
 }
 
+// 검수된 한 편을 통째로 선택한다. 문장을 다른 원문에 옮겨 붙이지 않는다.
+function copyRank(e) {
+  if (!e.background || !e.summary) return 0
+  if (e.reviewVersion !== 2 || !sourceKey(e.summarySourceUrl)) return 1
+  const body = e.summary + ' ' + e.background
+  const change = /기존|현재는|종전|이전에는/.test(body) && /시행되면|바뀌|달라|앞으로|확대/.test(body)
+  const stage = /예정|계획|시행|승인|서명|확정|의결|마감/.test(e.summary)
+  const scope = /대상|적용|예외|제외|한도|조건|전국/.test(e.summary)
+  const precise = /\d+\.\d+%/.test(e.summary)
+  return 10 + (e.editorialVersion === 4 ? 4 : 0) + 2 * Number(change) + Number(stage) + Number(scope) + Number(precise)
+}
+function carryContext(target, other) {
+  if (target.reviewVersion !== 2 || other.reviewVersion !== 2) return
+  if (!target.views && other.views) target.views = other.views
+  for (const item of other.life || []) {
+    const url = sourceKey(item.sourceUrl || other.summarySourceUrl)
+    const life = target.life || []
+    if (!url || !item.basis || !item.topic || !item.question || !item.answer || life.length >= 2 ||
+        life.some(x => x.topic === item.topic || x.question === item.question || x.answer === item.answer)) continue
+    target.life = [...life, { ...item, sourceUrl: url }]
+  }
+}
+
 export function mergeEvents(events) {
   const groups = []
-  // 이전 회차의 번호와 이미 작성한 해설을 우선 유지한다.
-  const rank = e => (e.id?.startsWith('ev-') ? 4 : 0) + (e.background ? 2 : 0) + (e.views ? 1 : 0)
+  // 검수·출처와 설명의 완성도를 먼저 보고 동점일 때 기존 사건 번호를 우선한다.
+  const rank = e => 4 * copyRank(e) + (e.id?.startsWith('ev-') ? 2 : 0) + (e.views ? 1 : 0)
   for (const event of [...events].sort((a,b) => rank(b)-rank(a) || b.outletCount-a.outletCount)) {
     const ev = prepareEvent(event)
     if (!ev.articles.length) continue
@@ -179,10 +209,7 @@ export function mergeEvents(events) {
     target.articles.push(...ev.articles)
     target.history = [...(target.history || []), ...(ev.history || [])]
     target.outletCount = Math.max(target.outletCount, ev.outletCount)
-    if (!target.background && ev.background) {
-      target.summary = ev.summary
-      target.background = ev.background
-    }
+    carryContext(target, ev)
     if (ev.importance) target.importance = Math.max(target.importance || 0, ev.importance)
     for (const field of ['firstSeen', 'publishedAt']) {
       if (ev[field] && (!target[field] || ev[field] < target[field])) target[field] = ev[field]

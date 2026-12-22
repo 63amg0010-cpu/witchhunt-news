@@ -1,3 +1,4 @@
+import { decodeEntities } from './lib-quality.mjs'
 import {clues,affinity} from '../shared/identity.mjs'
 import {cluster,checkGroups,detachConflicts} from './lib-groups.mjs'
 import {callCodex} from './lib-ai.mjs'
@@ -163,12 +164,7 @@ const FEEDS = [
   { outlet: '뉴시스', category: '국제', url: 'https://www.newsis.com/RSS/international.xml' },
 ]
 
-const stripHtml = (s) =>
-  s
-    .replace(/<[^>]*>/g, '')
-    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
-    .trim()
+const stripHtml = (s) => decodeEntities(s.replace(/<[^>]*>/g, '')).trim()
 
 // 기사 원문 시각을 화면에서 다시 계산할 수 있도록 안전한 ISO 시각으로 남긴다.
 function articlePublishedAt(pubDate) {
