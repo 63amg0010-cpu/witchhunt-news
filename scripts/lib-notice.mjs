@@ -42,3 +42,26 @@ export function notice(status, time, flags, pending = false) {
   })
   return { version: 1, state: pending ? 'WAIT' : alerts.length ? 'ALERT' : 'OK', time, alerts }
 }
+
+// 기존 헤르메스의 분류 목록에 없는 주요뉴스 경고를 품질 알림에 합친다.
+// 상세 사유·수치·회차 키는 보존하고 일반 CLI 출력은 그대로 유지한다.
+export function hermesNotice(...args) {
+  const result = notice(...args)
+  const details = result.alerts.filter((a) => ['low_coverage', 'coverage_missing'].includes(a.code))
+  if (!details.length) return result
+  const quality = result.alerts.find((a) => a.code === 'ai_quality')
+  const alerts = result.alerts.filter((a) => a !== quality && !details.includes(a))
+  alerts.unshift({
+    code: 'ai_quality',
+    key: result.time + '|ai_quality',
+    message: [quality, ...details]
+      .filter(Boolean)
+      .map((a) => a.message)
+      .join(' · '),
+    details,
+  })
+  return { ...result, alerts }
+}
+export function alertRef(key) {
+  return createHash('sha256').update(key).digest('hex').slice(0, 8)
+}

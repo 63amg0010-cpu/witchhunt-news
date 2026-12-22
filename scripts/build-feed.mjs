@@ -1,3 +1,7 @@
+import {clues,affinity} from '../shared/identity.mjs'
+import {cluster,checkGroups,detachConflicts} from './lib-groups.mjs'
+import {callCodex} from './lib-ai.mjs'
+import {original} from './lib-editor.mjs'
 import { addClosings, staleQuote, closingFor } from './lib-closing.mjs'
 import { parseRss, signals, searchPlan } from './lib-sources.mjs'
 import { selectCandidates, articleKey, matchesTopic } from './lib-coverage.mjs'
@@ -205,30 +209,22 @@ function tokenize(s) {
   }
   return out
 }
-function cluster(cands, qTokens) {
-  const clusters = []
-  for (const c of cands) {
-    const toks = tokenize(c.title)
-    for (const q of qTokens) toks.delete(q)
-    let best = null, bestScore = 1
-    for (const cl of clusters) {
-      let shared = 0
-      for (const t of toks) if (cl.seed.has(t)) shared++
-      if (shared > bestScore && !unrelated(c.title, cl.members[0].title) && !differentOutcome(c.title, cl.members[0].title)) { bestScore = shared; best = cl }
-    }
-    if (best) best.members.push(c)
-    else clusters.push({ seed: toks, members: [c] })
-  }
-  return clusters.sort((a, b) => b.members.length - a.members.length).map((cl) => cl.members)
-}
-
 const MAX_AGE = 14 * 24 * 60 * 60 * 1000
 const ageMs = (p) => {
   const t = p ? Date.parse(p) : NaN
   return Number.isNaN(t) ? Infinity : Date.now() - t
 }
 
-async function fetchNaver(query) {
+const searchCache=new Map()
+function fetchNaver(query){
+  const key=query.trim().replace(/\s+/g,' ')
+  if(!searchCache.has(key))searchCache.set(key,loadNaver(key).catch(error=>{
+    searchCache.delete(key)
+    throw error
+  }))
+  return searchCache.get(key)
+}
+async function loadNaver(query) {
   const url = `https://openapi.naver.com/v1/search/news.json?query=${encodeURIComponent(query)}&display=100&sort=date`
   const data = await fetchRetry(url, {
     headers: { 'X-Naver-Client-Id': NAVER_ID, 'X-Naver-Client-Secret': NAVER_SECRET },
@@ -388,7 +384,7 @@ function enrichWithProg(events, progArticles) {
       // ⚠️ 3개 이상 겹치거나, 2개가 겹치면서 현재 사건 목록의 희소 단어가 포함된 경우만 같은 사건으로 인정한다.
       //   실측에서 비율 조건은 신규 10건 중 2건이 오매칭이었지만, 희소 단어 조건은 6건 중 오매칭이 없어 정확도를 우선한다.
       const good = s >= 3 || (s >= 2 && hasRareShared)
-      if (good && s > bestShared && !unrelated(e.title, a.title) && !differentOutcome(e.title, a.title)) {
+      if (good && s > bestShared && affinity(e.title,a.title)>0 && !unrelated(e.title, a.title) && !differentOutcome(e.title, a.title)) {
         bestShared = s
         best = e
         bestRareRescued = s === 2 && hasRareShared
@@ -422,7 +418,7 @@ function buildEvents(topic, cands) {
     .filter((c) => c.lean !== 'unknown')
     .filter((c) => ageMs(c.pubDate) >= 0 && ageMs(c.pubDate) <= MAX_AGE)
     .sort((a, b) => ageMs(a.pubDate) - ageMs(b.pubDate))
-  const clusters = cluster(fresh, tokenize(topic.query))
+  const clusters = cluster(fresh, clues(topic.query))
   const events = []
   for (const members of clusters) {
     // 이 사건을 보도한 '전체' 언론사 수(보도량 지표, 8개 상한 없음)
@@ -578,6 +574,7 @@ async function main() {
   watch.stats.searches = batches.filter((batch) => batch.length).length
   const more = new Map(plan.map(({ row }, i) => [row, batches[i]]))
   const extraPool = batches.flat()
+  let supplemental=0
   const targets = new Set([...watch.headlines, ...watch.official, ...watch.breaking, ...watch.foreign])
   for (const row of targets) {
     const found = new Map()
@@ -585,6 +582,21 @@ async function main() {
       if (!a.outlet || a.lean === 'unknown' || !(ageMs(a.pubDate) >= 0 && ageMs(a.pubDate) <= 36 * 3600000))
         continue
       if (a.url === row.url || matchesTopic(row, a.title)) found.set(articleKey(a.url), a)
+    }
+    // 첫 검색이 두 매체의 같은 사건을 확보하지 못하면 핵심 단서 두 개로 한 번 더 찾는다.
+    if(supplemental<4 && watch.headlines.includes(row) && timeLeft()>110000 &&
+       !cluster([...found.values()]).some(g=>new Set(g.map(a=>a.outlet)).size>=2)){
+      const terms=[...clues(row.title)].sort((a,b)=>b.length-a.length).slice(0,2)
+      const query=terms.join(' ')
+      if(terms.length===2 && !searchCache.has(query)){
+        supplemental++
+        try{
+          const batch=await fetchNaver(query)
+          extraPool.push(...batch)
+          if(batch.length)watch.stats.searches++
+          for(const a of batch)if(a.outlet&&a.lean!=='unknown'&&ageMs(a.pubDate)>=0&&ageMs(a.pubDate)<=36*3600000&&matchesTopic(row,a.title,true))found.set(articleKey(a.url),a)
+        }catch{console.warn('주요뉴스 재검색 실패')}
+      }
     }
     row.outlets = new Set([...found.values()].map((a) => a.outlet)).size
     if (row.outlets < 2) continue
@@ -612,8 +624,8 @@ async function main() {
       .map((e) => ({ category: classifyCategory(e.title, e.summary, e.category) })),
   )
   const extraQueries = {
-    크립토: ['암호화폐', '비트코인 가상화폐', '가상자산 거래소', '디지털자산 규제'],
-    예측시장: ['폴리마켓 예측 시장', '칼시 베팅', '예측 시장 거래', '예측시장 규제'],
+    크립토: ['가상자산 규제','비트코인 ETF','스테이블코인 발행','암호화폐', '비트코인 가상화폐', '가상자산 거래소', '디지털자산 규제'],
+    예측시장: ['전쟁 베팅 금지법','예측시장 계약','칼시 예측시장','폴리마켓 예측 시장', '칼시 베팅', '예측 시장 거래', '예측시장 규제'],
   }
   for (const [category, queries] of Object.entries(extraQueries)) {
     if (counts[category] >= 5) continue
@@ -647,6 +659,32 @@ async function main() {
     /* 기존 피드 없으면 새로 시작 */
   }
 
+  // 이전 발행본에 잘못 붙어 있던 기사도 새 보도와 함께 다시 묶는다.
+  const detached=detachConflicts(oldEvents)
+  const niche = [...unique,...extraPool].filter(a=>isPrediction(a.title)||/가상자산|비트코인|암호화폐|이더리움|스테이블코인|블록체인/.test(a.title))
+  function restore(removed,extra=[]){
+    const pool=[...removed,...extra]
+    const known=new Set(pool.map(a=>articleKey(a.url)))
+    // 분리된 보도 하나만 있어도 수집한 다른 매체의 보도와 다시 대조한다.
+    const anchors=removed.slice(0,48).map(a=>({...a,words:clues(a.title)}))
+    for(const a of [...unique,...extraPool]){
+      const key=articleKey(a.url)
+      if(!key||known.has(key)||!a.outlet||a.lean==='unknown')continue
+      const words=clues(a.title)
+      if(anchors.some(b=>b.outlet!==a.outlet && Math.abs(Date.parse(b.pubDate)-Date.parse(a.pubDate))<=36*3600000 &&
+         [...words].some(w=>b.words.has(w)) && affinity(b.title,a.title,b.words,words)>0 && !unrelated(b.title,a.title))){
+        pool.push(a)
+        known.add(key)
+      }
+    }
+    const candidates=pool.filter(a=>a.outlet&&a.lean!=='unknown').map(a=>({
+      ...a,category:classifyCategory(a.title,a.summary,a.category||'사회')
+    }))
+    const seeds=new Set([...removed,...extra].map(a=>articleKey(a.url)))
+    return buildEventsFromFeeds(candidates).filter(e=>e.articles.some(a=>seeds.has(articleKey(a.url))))
+  }
+  const recovered=restore(detached,niche)
+  all.push(...recovered)
   // 예고 기사와 표결·판결 후속 기사가 별도 묶음으로 나뉘어도 연결한다.
   // 제목 단서·시각이 맞아야 하며, 나중에 본문에서 실제 진행을 다시 확인한다.
   const results = [...unique, ...extraPool].filter(
@@ -674,7 +712,35 @@ async function main() {
     event.articles.push(...newer.filter((a) => candidates.includes(a)).slice(0, 3))
   }
   // 새 사건 + 기존 사건 합치기 (같은 사건은 하나로, 요약·배경은 보존)
-  const combined = mergeEvents([...all, ...oldEvents])
+  let combined = mergeEvents([...all, ...oldEvents])
+  // 진보 매체 RSS는 위에서 수집한 feedPool을 재사용한다. 같은 피드를 다시 받지 않는다.
+  const progArticles = feedPool.filter((a) => a.lean === 'prog' && !a.title.includes('이 시각 헤드라인'))
+
+  // 진보 RSS 기사를 검토할 사건들에 붙임 (같은 사건의 진보 시각 보강)
+  const { added: progAdded, rareAdded: progRareAdded } = enrichWithProg(combined, progArticles)
+  console.log(
+    `진보 RSS ${progArticles.length}건 수집 → 사건에 ${progAdded}건 보강 (희소 단어 조건으로 ${progRareAdded}건 추가)`,
+  )
+  for(const e of combined)prepareEvent(e)
+  const restoredUrls=new Set(detached.map(a=>articleKey(a.url)))
+  const checks={detached:detached.length,regrouped:recovered.filter(e=>e.articles.some(a=>restoredUrls.has(articleKey(a.url)))).length}
+  if(process.env.WITCHHUNT_WORK){
+    const current=combined.filter(e=>inWindow(e,Date.now()))
+    const sample=selectCandidates(current,watch)
+    const {stats,removed}=await checkGroups(sample.events,sample.priorities,callCodex,process.env.WITCHHUNT_GROUP_MODEL||original,Date.now()+Math.min(85000,timeLeft()-50000))
+    Object.assign(checks,stats)
+    if(removed.length){
+      const independent=restore(removed)
+
+      const ids=new Set(combined.map(e=>e.id))
+      for(const event of mergeEvents(independent)){
+        if(ids.has(event.id))continue
+        ids.add(event.id)
+        checks.regrouped++
+        combined.push(event)
+      }
+    }
+  }
   const current = combined.filter((e) => inWindow(e, Date.now()))
   await addClosings(current, fetchNaver)
   for (const e of current) prepareEvent(e)
@@ -685,7 +751,8 @@ async function main() {
 
   if (process.env.WITCHHUNT_WORK) {
     saveJson(join(ROOT, 'duplicate-counts.json'), {
-      duplicates: all.length + oldEvents.length - combined.length,
+      ...checks,
+      duplicates: Math.max(0,all.length + oldEvents.length - combined.length),
       staleQuotesHeld: current.filter((e) => staleQuote(e) && !e.articles.some((a) => closingFor(e, a)))
         .length,
     })
@@ -697,13 +764,10 @@ async function main() {
     if (Date.parse(e.publishedAt) > Date.parse(e.firstSeen)) e.publishedAt = e.firstSeen
   }
 
-  // 진보 매체 RSS는 위에서 수집한 feedPool을 재사용한다. 같은 피드를 다시 받지 않는다.
-  const progArticles = feedPool.filter((a) => a.lean === 'prog' && !a.title.includes('이 시각 헤드라인'))
-
   // 내용(제목+요약) 기반으로 분야 재분류 — 검색어로만 정하면 엉뚱하게 분류되는 것 교정
   // (예: '중국'으로 찾은 장원영 공항 기사 → 사회). 분야별 균형 맞추기 '전에' 적용.
   for (const ev of merged) {
-    ev.category = classifyCategory(ev.title, ev.summary, ev.category)
+    ev.category = isPrediction(ev.title)?'예측시장':classifyCategory(ev.title, ev.summary, ev.category)
   }
 
   const { events, priorities, headlines } = selectCandidates(merged, watch)
@@ -753,11 +817,6 @@ async function main() {
         })),
     })
   }
-  // 진보 RSS 기사를 최종 사건들에 붙임 (같은 사건의 진보 시각 보강)
-  const { added: progAdded, rareAdded: progRareAdded } = enrichWithProg(events, progArticles)
-  console.log(
-    `진보 RSS ${progArticles.length}건 수집 → 사건에 ${progAdded}건 보강 (희소 단어 조건으로 ${progRareAdded}건 추가)`,
-  )
   for (const event of events) {
     prepareEvent(event)
     recomputeEvent(event)

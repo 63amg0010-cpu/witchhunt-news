@@ -1,4 +1,4 @@
-import { focus, corrections } from './lib-depth.mjs'
+import { focus, corrections, readingPlan } from './lib-depth.mjs'
 import { instructions } from './lib-reader.mjs'
 import { evidenceUnits, sentences, limits, keyNumbers } from './lib-copy.mjs'
 import { labels, code } from './lib-diagnostics.mjs'
@@ -62,6 +62,7 @@ export function patchPrompt(rows, repairs) {
       ...(row.eventId
         ? {}
         : {
+            ...(row.editorialVersion === 4 ? readingPlan(row) : {}),
             readerChecks: instructions(row),
             maxChars: limits(row, copy.importance).max,
             requiredNumbers: keyNumbers(row.title, row.text),

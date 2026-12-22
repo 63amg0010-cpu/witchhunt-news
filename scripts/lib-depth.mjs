@@ -50,16 +50,20 @@ export function depth(row) {
 }
 export function readingPlan(row) {
   const { main, bg, goal, context, max } = depth(row)
+  const targetChars = Math.floor(max * 0.9)
   return {
+    targetChars,
+    sentenceChars: Math.floor(targetChars / (goal + context)),
     summaryCount: goal,
     backgroundCount: context,
     summaryRange: main,
     backgroundRange: bg,
     maxChars: max,
     guidance:
-      max >= 330
+      '공백 포함 targetChars자 안팎, 문장당 평균 sentenceChars자를 참고한다. 넘치면 허용 범위 내 문장 수를 줄이고, 근거가 없는 문장으로 채우지 않는다. ' +
+      (max >= 330
         ? '요약과 배경을 합쳐 280~' + max + '자 권장. 근거가 적으면 허용 범위에서 짧게 쓴다.'
-        : '단신이다. 근거가 있는 핵심만 간결하게 쓴다.',
+        : '근거가 있는 핵심만 간결하게 쓴다.'),
   }
 }
 export function focus(row) {
@@ -89,6 +93,9 @@ export function focus(row) {
     : ['무슨 변화인지, 배경이나 원인, 영향과 다음 절차 중 근거가 있는 순서로 정리한다.']
 }
 export const corrections = {
+  date: '근거 구절의 날짜와 정확히 맞춘다. 월·일만 있으면 연도를 붙이지 않는다. 불분명한 날짜는 생략한다.',
+  relative: '어제·이번 주 등의 표현을 빼고 dates에서 확인한 절대 날짜만 쓴다.',
+  units: '원문에 나온 부호와 단위를 그대로 쓴다. 퍼센트와 퍼센트포인트를 구분한다.',
   missing_reason: '조사 수치를 다시 설명하지 말고 응답자들이 실제 꼽은 이유를 한 문장에 담는다.',
   definition: '배경에 조사에서 정한 소득 구분 기준과 경계를 쓴다.',
   readable:

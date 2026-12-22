@@ -1,4 +1,6 @@
-import { auditCoverage, coverageWarning } from './lib-coverage.mjs'
+import { sourceInfo } from './lib-article-checks.mjs'
+import { sourceSwitcher } from './lib-backup.mjs'
+import { covered, auditCoverage, coverageWarning } from './lib-coverage.mjs'
 import { editionStats } from './lib-depth.mjs'
 import { needsRewrite, hold, inspectEdition } from './lib-edition.mjs'
 import { advisory } from './lib-monitor.mjs'
@@ -86,13 +88,15 @@ async function work() {
   progress('collect')
   prepare()
   const short = report.limitMinutes < 50
+  const askAI = editor(report)
+  process.env.WITCHHUNT_GROUP_MODEL = report.model
   await step('build-feed', (short ? 5 : 9) * minute)
   plan = input('coverage-plan.json')
   report.codexVersion = await codexVersion()
   const check = await checkUpdate(report.codexVersion)
   report.update = check.state
-  const askAI = editor(report)
   Object.assign(report, input('duplicate-counts.json'))
+  report.aiCalls += report.groupCalls || 0
   // 이전 방식으로 작성한 항목도 새 검수 절차를 통과할 때까지 공개 대상에서 뺀다.
   const collected = input(feedFile)
   const events = collected.events
@@ -121,7 +125,13 @@ async function work() {
   const ai = await generate(rows, false, {
     askAI,
     report,
-    extend: refill(events, input('article-reserve.json')),
+    extend: refill(
+      events,
+      input('article-reserve.json'),
+      Date.now(),
+      (i, e) => plan.headlines?.[i] && covered(plan.headlines[i], e),
+    ),
+    switchSource: sourceSwitcher(events, rows, report),
   })
   report.summaries = ai.count
   report.attempts = ai.attempts
@@ -144,7 +154,11 @@ async function work() {
         report.applied--
         report.summaries--
       }
-      report.diagnostics.summaries.push({ position: index + 1, reasons })
+      report.diagnostics.summaries.push({
+        position: index + 1,
+        reasons,
+        ...sourceInfo(rows[index] || { sourceUrl: event.summarySourceUrl, category: event.category }),
+      })
       hold(event)
     }
     report.problems.push('ai_quality')
@@ -200,7 +214,7 @@ async function work() {
   const fresh = new Set(
     ready.filter((e) => e.summarizedAt === feed.summarizedAt && report.applied).map((e) => e.id),
   )
-  const state = await enrich(ready, fresh, callCodex, report, blocked ? 0 : editingBy - 15000)
+  const state = await enrich(ready, fresh, callCodex, report, blocked ? 0 : editingBy - 15000, rows)
   report.diagnostics.context = {
     ...report.contextMetrics,
     state,

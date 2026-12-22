@@ -1,10 +1,11 @@
 // 뉴스 수집기와 브라우저가 같은 기준으로 원문을 대조한다.
+import { affinity } from './identity.mjs'
 import { unrelated } from './story.mjs'
 import { differentOutcome, similarTitle } from './topics.mjs'
 import { outlets } from './outlets.mjs'
 
 export function isPrediction(title, summary = '') {
-  return /예측\s*시장|폴리마켓|polymarket|kalshi|칼시|칼씨|프[레리]딕션\s*마켓/i.test(title + ' ' + summary)
+  return /예측\s*시장|(?:전쟁|사망|테러)[·ㆍ\s]*(?:테러|전쟁|사망)?[·ㆍ\s]*(?:전쟁|사망|테러)?\s*베팅\s*금지|폴리마켓|polymarket|kalshi|칼시|칼씨|프[레리]딕션\s*마켓/i.test(title + ' ' + summary)
 }
 
 // 검색 순번은 회차마다 바뀐다. 원문 주소로 식별하고 병합 시 기존 사건 번호를 보존한다.
@@ -137,7 +138,8 @@ export function sameStatement(a,b) {
 }
 function sameEvent(a, b) {
   if (unrelated(a.raw, b.raw)) return false
-  if (overlap(a.urls, b.urls) >= 2) return true
+  const sharedUrls = overlap(a.urls, b.urls)
+  if (sharedUrls >= 3 || (sharedUrls >= 2 && !differentOutcome(a.raw,b.raw) && affinity(a.raw,b.raw)>0)) return true
   if (Math.abs(a.date - b.date) > 36 * 3600000) return false
   if (differentOutcome(a.raw, b.raw)) return false
   if (Math.abs(a.date - b.date) <= 4*3600000 && sameStatement(a.raw,b.raw)) return true

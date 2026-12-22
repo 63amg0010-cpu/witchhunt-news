@@ -1,0 +1,83 @@
+import { sourceKey } from '../shared/feed.mjs'
+import { bodyFits, affinity, conflict } from '../shared/identity.mjs'
+import { unrelated } from '../shared/story.mjs'
+import { differentOutcome } from '../shared/topics.mjs'
+import { fromSource } from './lib-dates.mjs'
+import { articleBody } from './lib-article.mjs'
+import { duplicateSource } from './lib-supply.mjs'
+import { distinctBodies } from './lib-contrast.mjs'
+
+// 대표 본문도 다른 기사·홈 화면으로 바뀔 수 있으므로 본문과 제목을 대조한다.
+export function verifiedReader(e, get = articleBody, counters = {}) {
+  const articles = [...e.articles, ...(e.history || [])]
+  return async (url, id) => {
+    const a = articles.find((x) => sourceKey(x.url) === sourceKey(url))
+    if (!a || unrelated(e.title, a.title)) return ''
+    const text = await get(url, id)
+    if (!text) return ''
+    if (
+      conflict(a.title, text.split(/(?<=[.!?])\s+/)[0].slice(0, 160)) ||
+      (!bodyFits(a.title, text) && !bodyFits(e.title, text))
+    ) {
+      counters.bodyMismatch = (counters.bodyMismatch || 0) + 1
+      return ''
+    }
+    if (
+      url !== e.summarySourceUrl &&
+      url !== e._repUrl &&
+      !affinity(e.title, a.title) &&
+      !bodyFits(e.title, text)
+    ) {
+      counters.bodyMismatch = (counters.bodyMismatch || 0) + 1
+      return ''
+    }
+    return text
+  }
+}
+
+// 다른 매체의 새 본문을 확보했을 때만 새로 작성한다. 기존 근거와 초안은 섞지 않는다.
+export function sourceSwitcher(events, rows, report, get = articleBody) {
+  const byId = new Map(events.map((e) => [e.id, e]))
+  const tried = new Set()
+  return async (row, deadline) => {
+    const e = byId.get(row.id)
+    if (!e || tried.has(row.id) || tried.size >= 6 || row.followup || row.closing) return
+    tried.add(row.id)
+    const original = [...e.articles, ...(e.history || [])].find(
+      (a) => sourceKey(a.url) === sourceKey(row.sourceUrl),
+    )
+    if (!original) return
+    const reader = verifiedReader(e, get, report)
+    const choices = e.articles
+      .filter(
+        (a) =>
+          a.outlet !== original.outlet &&
+          sourceKey(a.url) !== sourceKey(row.sourceUrl) &&
+          !rows.some((other) => sourceKey(other.sourceUrl) === sourceKey(a.url)) &&
+          !differentOutcome(original.title, a.title) &&
+          !unrelated(original.title, a.title) &&
+          affinity(original.title, a.title) > 0 &&
+          Math.abs(Date.parse(original.publishedAt) - Date.parse(a.publishedAt)) <= 36 * 3600000,
+      )
+      .sort((a, b) => affinity(original.title, b.title) - affinity(original.title, a.title))
+    for (const a of choices.slice(0, 2)) {
+      if (deadline - Date.now() < 90000) break
+      const text = await reader(a.url, row.id)
+      if (!text || text.length < 200 || !distinctBodies(text, row.text) || !bodyFits(e.title, text)) continue
+      const next = {
+        ...row,
+        title: a.title,
+        eventTitle: e.title,
+        sourceTitle: a.title,
+        sourceUrl: a.url,
+        alternate: true,
+        text,
+        ...fromSource(text, a.publishedAt),
+      }
+      delete next.views
+      if (rows.some((other) => other !== row && duplicateSource(other, next))) continue
+      report.sourceSwitches = (report.sourceSwitches || 0) + 1
+      return next
+    }
+  }
+}

@@ -1,6 +1,8 @@
+import { fingerprint } from './lib-article-checks.mjs'
+import { notice, alertRef } from './lib-notice.mjs'
 import { coverageWarning } from './lib-coverage.mjs'
-import { advisory } from './lib-monitor.mjs'
-import { rejectionMessages } from './lib-diagnostics.mjs'
+import { advisory, assess } from './lib-monitor.mjs'
+import { labels, rejectionMessages } from './lib-diagnostics.mjs'
 // 운영 노트북에 접속하거나 예약 작업을 실행하지 않고 상태만 조회한다.
 import { fetchRetry } from './lib-fetch.mjs'
 import { isPublishable } from './lib-quality.mjs'
@@ -19,6 +21,7 @@ const warn = (msg) => {
   process.exitCode = 1
 }
 const late = (s) => !Number.isFinite(Date.parse(s)) || Date.now() - Date.parse(s) > 9 * 3600000
+let checks = []
 try {
   const status = await read(raw + 'automation-status/status.json')
   console.log('마지막 실행 종료 (한국 시간)', time(status.finishedAt))
@@ -32,6 +35,27 @@ try {
     status.issues ?? '-',
   )
   for (const message of rejectionMessages(status)) console.log(message)
+  checks = status.articleChecks || []
+  if (status.groupChecks != null)
+    console.log(
+      '사건 대조',
+      status.groupChecks,
+      '쌍, AI 분리',
+      status.groupRemoved,
+      '건, 이전 연결 분리',
+      status.detached,
+      '건, 본문 불일치',
+      status.bodyMismatch || 0,
+      '건, 원문 교체',
+      status.sourceSwitches || 0,
+      '건, 중복 검수 절약',
+      status.duplicateDrafts || 0,
+      '건',
+    )
+  const run = assess(status, null, Date.parse(status.startedAt))
+  for (const a of notice(status, run.time, run.flags).alerts)
+    if (['low_coverage', 'coverage_missing'].includes(a.code))
+      console.log('경고 #' + alertRef(a.key), a.message)
   if (status.coverage) {
     const c = status.coverage
     console.log(
@@ -270,6 +294,46 @@ try {
   const [feed, issues] = await Promise.all(
     ['feed', 'issues'].map((name) => read(raw + 'master/public/' + name + '.json')),
   )
+  const titles = new Map(
+    feed.events.flatMap((e) =>
+      [...e.articles, ...(e.history || [])].map((a) => [fingerprint(a.url), a.title]),
+    ),
+  )
+  const fields = {
+    summary: '요약',
+    background: '배경',
+    headline: '제목',
+    title: '제목',
+    oneLine: '한 줄 요약',
+    whatHappened: '사건',
+    meaning: '의미',
+    impact: '영향',
+    watch: '관전 지점',
+    terms: '용어',
+    intents: '해석',
+  }
+  for (const c of checks) {
+    const title = c.ref && titles.get(c.ref)
+    const parts = (c.fields || []).map((f) => {
+      const [k, i] = f.split('.')
+      return fields[k] + ' ' + (Number(i) + 1) + '번'
+    })
+    console.log(
+      [
+        c.kind === 'issues' ? '해설' : '기사',
+        c.position ? c.position + '번' : '기존 기사',
+        c.category,
+        c.outlet,
+        title || c.ref,
+        c.chars && '본문 ' + c.chars + '자',
+        c.switched && '원문 교체',
+        c.reasons.map((r) => labels[r] || labels.unknown).join(' → '),
+        parts.join(', '),
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    )
+  }
   const count = feed.events.filter(isPublishable).length
   const verified = feed.events.filter((e) => e.reviewVersion === 2 && isPublishable(e)).length
   console.log('별도 AI 검수 완료', verified, '건')

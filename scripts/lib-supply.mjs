@@ -1,3 +1,6 @@
+import { distinctBodies } from './lib-contrast.mjs'
+import { differentOutcome } from '../shared/topics.mjs'
+import { affinity } from '../shared/identity.mjs'
 import { isPublishable } from './lib-quality.mjs'
 import { isPrediction, sourceKey, sameStatement } from '../shared/feed.mjs'
 
@@ -38,7 +41,7 @@ export function prioritize(rows, counts) {
   return [...first, ...rows.filter((r) => !first.has(r))]
 }
 // 이미 완성된 기사에 관점 비교만 추가할 때는 새 기사로 세지 않는다.
-export function refill(events, reserve, now = Date.now()) {
+export function refill(events, reserve, now = Date.now(), coveredSlot) {
   const current = new Map(events.map((e) => [e.id, e]))
   return (accepted) => {
     const updated = new Map(current)
@@ -47,15 +50,25 @@ export function refill(events, reserve, now = Date.now()) {
       const e = current.get(id)
       if (!e) continue
       if (!isPublishable(e)) added++
-      const next = { ...e, ...v }
+      const next = { ...e, ...v, title: v.headline || e.title }
+      if (isPrediction(next.title)) next.category = '예측시장'
       if (next.category === '예측시장' && !isPrediction(v.headline || e.title, v.summary))
         next.category = '사회'
       updated.set(id, next)
     }
     const { categories: counts, next12 } = supply([...updated.values()], now)
-    const slots = needsSlots(reserve, counts)
-    const head = reserve.filter((r) => r.headlineTarget)
-    const choices = [...new Set([...prioritize([...slots], counts), ...head, ...reserve])]
+    const used = new Set()
+    const ready = [...updated.values()].filter(isPublishable)
+    const head = reserve.filter((r) => {
+      if (!coveredSlot || !r.headlineSlots?.length) return r.headlineTarget
+      const missing = r.headlineSlots.filter((i) => !used.has(i) && !ready.some((e) => coveredSlot(i, e)))
+      for (const i of missing) used.add(i)
+      return missing.length > 0
+    })
+    const slots = needsSlots([...new Set([...head, ...reserve])], counts)
+    const choices = [
+      ...new Set([...head.slice(0, 2), ...prioritize([...slots], counts), ...head, ...reserve]),
+    ]
     const required = new Set([...slots, ...head])
     const count = Math.min(4, Math.max(minimum - next12, required.size, added ? 0 : 1))
     const batch = choices.slice(0, count)
@@ -96,6 +109,15 @@ export function duplicateSource(a, b) {
   if (url && url === sourceKey(b.sourceUrl)) return true
   const normalize = (s) => s.replace(/\s+/g, '')
   if (a.text.length >= 100 && normalize(a.text) === normalize(b.text)) return true
+  if (
+    Math.min(a.text.length, b.text.length) >= 250 &&
+    affinity(a.sourceTitle, b.sourceTitle) > 0 &&
+    !differentOutcome(a.sourceTitle, b.sourceTitle) &&
+    (a.text.match(/\d+(?:[.,]\d+)*/g) || []).join('|') ===
+      (b.text.match(/\d+(?:[.,]\d+)*/g) || []).join('|') &&
+    !distinctBodies(a.text, b.text)
+  )
+    return true
   return (
     Math.abs(Date.parse(a.publishedAt) - Date.parse(b.publishedAt)) <= 4 * 3600000 &&
     sameStatement(a.sourceTitle, b.sourceTitle)

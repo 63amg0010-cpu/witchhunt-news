@@ -31,6 +31,7 @@ for (const ev of feed.events) {
   }
   Object.assign(ev, fields, { summarizedAt: now })
   delete ev.publicTake
+  if (isPrediction(ev.title)) ev.category = '예측시장'
   if (ev.category === '예측시장' && !isPrediction(ev.title, ev.summary)) ev.category = '사회'
   const match = (s) =>
     s?.text && ev.articles.find((a) => a.url === s.sourceUrl && a.outlet === s.outlet && a.lean === s.lean)

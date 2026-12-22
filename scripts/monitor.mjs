@@ -2,7 +2,7 @@
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { repo, readJson } from './lib-files.mjs'
-import { notice } from './lib-notice.mjs'
+import { hermesNotice as notice } from './lib-notice.mjs'
 import { assess } from './lib-monitor.mjs'
 import { git, liveState } from './lib-publish.mjs'
 import { isPublishable } from './lib-quality.mjs'

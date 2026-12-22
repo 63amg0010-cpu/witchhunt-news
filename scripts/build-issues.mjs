@@ -1,3 +1,5 @@
+import { verifiedReader } from './lib-backup.mjs'
+import { distinctBodies } from './lib-contrast.mjs'
 import { sameSubject } from '../shared/story.mjs'
 import { issueStrength } from './lib-supply.mjs'
 import { dateMap } from './lib-dates.mjs'
@@ -10,7 +12,7 @@ import { similarTitle, uniqueIssues } from '../shared/topics.mjs'
 // =====================================================================
 import { readFileSync, existsSync } from 'node:fs'
 import { data as ROOT, saveJson } from './lib-files.mjs'
-import { articleBody, primaryBody } from './lib-article.mjs'
+import { primaryBody } from './lib-article.mjs'
 import { isPublishable } from './lib-quality.mjs'
 import { join } from 'node:path'
 import { linkedEvent } from '../shared/feed.mjs'
@@ -60,7 +62,8 @@ const out = []
 for (const e of picked) {
   if (out.length >= MAX_NEW * 3 || Number(process.env.WITCHHUNT_STEP_END) - Date.now() < 20000) break
   if (out.some((row) => similarTitle(row.title, e.title, true))) continue
-  const primary = await primaryBody(e)
+  const read = verifiedReader(e)
+  const primary = await primaryBody(e, read)
   if (!primary || (!wanted && issueStrength({ mainText: primary.text }) < 600)) continue
   const { sourceUrl: url, text: main, sourceTitle, alternate } = primary
   const related = e.articles.filter((a) => a.url !== url && sameSubject(e.title, a.title))
@@ -68,8 +71,8 @@ for (const e of picked) {
     otherText = ''
   for (const a of related.slice(0, 3)) {
     if (Number(process.env.WITCHHUNT_STEP_END) - Date.now() < 15000) break
-    const t = await articleBody(a.url, e.id)
-    if (t && t !== main) {
+    const t = await read(a.url, e.id)
+    if (t && distinctBodies(t, main)) {
       other = a
       otherText = t
       break

@@ -1,3 +1,4 @@
+import { isPrediction } from '../shared/feed.mjs'
 // =====================================================================
 // 기사 '내용(제목+요약)'을 보고 진짜 분야(정치/경제/사회/국제)를 판단.
 //  - 검색 키워드로만 분야를 정하면 엉뚱하게 분류됨(예: '중국'으로 찾은 장원영 기사).
@@ -28,6 +29,8 @@ const KEYWORDS = {
 // 제목은 분야를 더 잘 드러내므로 2배 가중. 요약도 함께 본다.
 // 키워드 '등장 횟수'를 세므로, 제목에 든 단어는 자연히 더 큰 점수를 받는다.
 export function classifyCategory(title, summary, fallback) {
+  if(isPrediction(title))return '예측시장'
+  if(/비트코인|이더리움|가상\s*자산|가상화폐|암호화폐|스테이블코인/.test(title))return '크립토'
   const text = `${title} ${title} ${summary || ''}`
   const scores = {}
   for (const [cat, words] of Object.entries(KEYWORDS)) {

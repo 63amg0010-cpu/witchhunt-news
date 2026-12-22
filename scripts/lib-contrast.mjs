@@ -17,6 +17,18 @@ function score(a, b) {
   const common = [...x].filter((t) => y.has(t)).length
   return common >= 4 ? common / Math.min(x.size, y.size) : 0
 }
+// 공통 사건 여부를 먼저 확인한 뒤 구체적인 취재 초점이 서로 다른 쌍을 우선한다.
+export function angleBonus(a, b) {
+  const angles = [
+    /비용|요금|가격|재원|부담|예산/,
+    /대상|가구|예외|혜택|피해/,
+    /시행|절차|일정|시점|기한/,
+    /우려|논란|비판|반발|부작용/,
+    /취지|배경|효과|기대|찬성/,
+  ]
+  const distinct = (x, y) => angles.some((re) => re.test(x) && !re.test(y))
+  return distinct(a, b) && distinct(b, a) ? 0.7 : 0
+}
 export function contrastPairs(event, checked = []) {
   const candidates = (event.articles || []).filter((a) => sourceKey(a.url) && a.outlet)
   const pairs = []
@@ -30,7 +42,7 @@ export function contrastPairs(event, checked = []) {
         z = score(left.title, right.title)
       if (y < 0.23 || z < 0.28) continue
       if (checked.some((url, i) => i % 2 === 0 && url === left.url && checked[i + 1] === right.url)) continue
-      pairs.push({ left, right, rank: x + y + 2 * z })
+      pairs.push({ left, right, rank: x + y + 2 * z + angleBonus(left.title, right.title) })
     }
   }
   return pairs.sort((a, b) => b.rank - a.rank).map(({ left, right }) => ({ left, right }))
@@ -52,9 +64,15 @@ export function distinctBodies(a, b) {
 }
 export async function readContrast(pairs, get, counts) {
   let missing = false
+  const cache = new Map()
+  const read = (a) => {
+    const key = sourceKey(a.url) || a
+    if (!cache.has(key)) cache.set(key, get(a))
+    return cache.get(key)
+  }
   for (const [i, { left, right }] of pairs.slice(0, 3).entries()) {
     if (i && Number(process.env.WITCHHUNT_STEP_END) - Date.now() < 45000) break
-    const [a, b] = await Promise.all([get(left), get(right)])
+    const [a, b] = await Promise.all([read(left), read(right)])
     if (!a.text || !b.text) {
       missing = true
       continue

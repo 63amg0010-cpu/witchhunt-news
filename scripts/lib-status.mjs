@@ -1,3 +1,4 @@
+import { articleChecks } from './lib-article-checks.mjs'
 import { categories } from './lib-supply.mjs'
 import { publicFailures } from './lib-diagnostics.mjs'
 import { join } from 'node:path'
@@ -76,6 +77,15 @@ export function statusSnapshot(report) {
     'comparisons',
     'staleQuotesHeld',
     'duplicateBodies',
+    'groupChecks',
+    'groupRemoved',
+    'groupPending',
+    'groupCalls',
+    'regrouped',
+    'detached',
+    'bodyMismatch',
+    'sourceSwitches',
+    'duplicateDrafts',
     'alternatePairs',
     'readerChecked',
     'readerHeld',
@@ -191,6 +201,8 @@ export function statusSnapshot(report) {
       if (Number.isSafeInteger(c[key])) result.comparison[key] = c[key]
     }
   }
+  const checks = articleChecks(report.diagnostics, categories)
+  if (checks.length) result.articleChecks = checks
   const rejected = publicFailures(report.diagnostics)
   if (Object.keys(rejected).length) result.rejections = rejected
   result.problems = [

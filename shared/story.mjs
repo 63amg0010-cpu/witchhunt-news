@@ -1,3 +1,4 @@
+import { conflict } from './identity.mjs'
 // 공통 단어만으로 서로 다른 주체·시장·전장을 같은 보도로 세지 않는다.
 // 두 대상을 함께 다룬 제목은 일괄 배제하지 않는다.
 const conflicts = [
@@ -17,6 +18,11 @@ function normalize(s = '') {
   return String(s || '')
     .replace(/\s+/g, '')
     .replace(/한국은행/g, '한은')
+    .replace(/(?<!보건)복지부/g, '보건복지부')
+    .replace(/행안부/g, '행정안전부')
+    .replace(/국토부/g, '국토교통부')
+    .replace(/금감원/g, '금융감독원')
+    .replace(/금융위(?!원회|기)/g, '금융위원회')
     .replace(/조작수사[·ㆍ및]?기소/g, '조작기소')
 }
 // 형량·심급·재판 용어만 겹치는 경우에는 같은 피고인이나 사건의 단서가 필요하다.
@@ -50,14 +56,19 @@ function differentTrial(a, b) {
 function identifiers(s) {
   const names = [
     ...caseAliases(s).matchAll(
-      /(?:^|[^가-힣])([김이박최정강조윤장임한오서신권황안송전홍유고문손양배백허남심노하곽성차주우구민진지엄채원천방공현함변염여추도소신][가-힣]{2})\s+(?:전\s*|현\s*)?(?:대통령|장관|대표|의원|시장|지사|총리|회장|후보|교육감|총장|대법원장|감독원장)/g,
+      /(?:^|[^가-힣])([김이박최정강조윤장임한오서신권황안송전홍유고문손양배백허남심노하곽성차주우구민진지엄채원천방공현함변염여추도소신][가-힣]{2})\s+(?:전\s*|현\s*)?(?:대통령|장관|대표|의원|시장|지사|총리|회장|후보|교육감|총장|위원장|교육장|대법원장|감독원장)/g,
     ),
   ].map((m) => m[1])
   return new Set(names)
 }
 export function unrelated(a, b) {
+  if (conflict(a, b)) return true
   if (trial.test(a) && trial.test(b) && differentTrial(a, b)) return true
-  if (/(?:의원|장관|대통령|대표|회장|시장|후보|총장|지사|대법원장)/.test(a + b)) {
+  if (
+    /(?:의원|장관|대통령|대표|회장|시장|후보|총장|지사|대법원장|위원장|교육감|총리|감독원장|교육장)/.test(
+      a + b,
+    )
+  ) {
     const left = identifiers(a || ''),
       right = identifiers(b || '')
     if (
@@ -95,7 +106,7 @@ export function unrelated(a, b) {
   }
   const agencies = (s) =>
     s.match(
-      /교육부|외교부|국방부|통일부|법무부|행정안전부|보건복지부|국토교통부|고용노동부|금융위원회|금융감독원|개인정보보호위원회/g,
+      /교육부|외교부|국방부|통일부|법무부|행정안전부|보건복지부|국토교통부|고용노동부|환경부|문화체육관광부|국가보훈부|중소벤처기업부|농림축산식품부|해양수산부|과학기술정보통신부|공정거래위원회|금융위원회|금융감독원|개인정보보호위원회/g,
     ) || []
   const ax = agencies(x),
     ay = agencies(y)
@@ -115,6 +126,11 @@ function terms(s = '') {
   return new Set(
     s
       .replace(/한국은행/g, '한은')
+      .replace(/(?<!보건)복지부/g, '보건복지부')
+      .replace(/행안부/g, '행정안전부')
+      .replace(/국토부/g, '국토교통부')
+      .replace(/금감원/g, '금융감독원')
+      .replace(/금융위(?!원회|기)/g, '금융위원회')
       .match(/[가-힣A-Za-z]{2,}/g)
       ?.filter((t) => !common.test(t)) || [],
   )

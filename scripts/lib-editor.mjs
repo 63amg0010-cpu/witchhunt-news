@@ -42,6 +42,8 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
   let active = models.includes(previous.active) ? previous.active : original
   report.model = active
   if (!compare && previous.comparison) report.comparison = previous.comparison
+  // 회차 안에서 원문과 초안이 완전히 같고 명시적으로 반려됐으면 동일한 검수 결과를 쓴다.
+  const rejectedCopies = new Map()
   let schemaSupported = true
   report.aiCalls = 0
   report.reviewed = 0
@@ -195,7 +197,21 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
     // 누락된 검수만 재요청한다. 명시적으로 반려한 판단은 다시 투표하지 않는다.
     const checks = Object.create(null)
     let reviewError
+    const cacheKeys = new Map()
     let pending = packed
+      .map(({ source, drafts }) => ({
+        source,
+        drafts: drafts.filter((d) => {
+          if (source.editorialVersion !== 4) return true
+          const fingerprint = JSON.stringify([source, d.copy])
+          cacheKeys.set(d.key, fingerprint)
+          if (!rejectedCopies.has(fingerprint)) return true
+          report.duplicateDrafts = (report.duplicateDrafts || 0) + 1
+          checks[d.key] = rejectedCopies.get(fingerprint)
+          return false
+        }),
+      }))
+      .filter((p) => p.drafts.length)
     for (let attempt = 0; attempt < 2 && pending.length; attempt++) {
       if (attempt) report.reviewRetries = (report.reviewRetries || 0) + 1
       const verdict = await request(active, reviewPrompt(pending))
@@ -220,6 +236,7 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
             ) ||
             value?.fix?.length ||
             value?.score < 4
+          if (rejected && cacheKeys.has(d.key)) rejectedCopies.set(cacheKeys.get(d.key), value)
           if (
             !rejected &&
             (!value ||

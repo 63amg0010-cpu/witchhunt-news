@@ -1,3 +1,4 @@
+import { verifiedReader } from './lib-backup.mjs'
 import { candidateOrder, duplicateSource, categoryCounts, minimum } from './lib-supply.mjs'
 import { fromSource } from './lib-dates.mjs'
 import { join } from 'node:path'
@@ -42,7 +43,19 @@ const counts = {
   alternatePairs: 0,
   viewPairs: 0,
 }
-const queue = [...missing, ...compare]
+const reserveRank = (e) =>
+  priorities[e.id]?.headlines
+    ? 3
+    : priorities[e.id]?.backups
+      ? 2
+      : ['예측시장', '크립토'].includes(e.category)
+        ? 1
+        : 0
+const queue = [
+  ...missing.slice(0, limit),
+  ...missing.slice(limit).sort((a, b) => reserveRank(b) - reserveRank(a)),
+  ...compare,
+]
 if (
   missing.length >= limit &&
   feed.events.length - missing.length >= minimum + 4 &&
@@ -65,9 +78,11 @@ for (const ev of queue) {
     break
   counts.bodyAttempts++
   const preferred = ev.articles.find((a) => a.url === priorities[ev.id]?.source)
-  const primary = await primaryBody(ev, undefined, Date.now(), preferred)
+  const read = verifiedReader(ev, articleBody, counts)
+  const before = counts.bodyMismatch || 0
+  const primary = await primaryBody(ev, read, Date.now(), preferred)
   if (!primary) {
-    stages[ev.id] = 'body_missing'
+    stages[ev.id] = (counts.bodyMismatch || 0) > before ? 'body_mismatch' : 'body_missing'
     counts.bodyMisses++
     continue
   }
@@ -81,15 +96,16 @@ for (const ev of queue) {
     editorialVersion: 4,
     major: !!priorities[ev.id]?.major,
     headlineTarget: !!priorities[ev.id]?.headlines,
+    headlineSlots: [...(priorities[ev.id]?.slots || []), ...(priorities[ev.id]?.backups || [])],
     importance: ev.importance,
     id: ev.id,
     category: ev.category,
     title: ev.title,
     ...primary,
   }
-  if (preferred && primary.sourceUrl === preferred.url) {
+  if (primary.alternate && !primary.followup) {
     row.eventTitle = ev.title
-    row.title = preferred.title
+    row.title = primary.sourceTitle
   }
   if (primary.followup) {
     counts.followupsUsed++
@@ -100,7 +116,7 @@ for (const ev of queue) {
   if (!extra && pairs.length) {
     contrastStats.limit--
     const source = async (a) => {
-      const text = await articleBody(a.url, ev.id + '-' + a.lean)
+      const text = await read(a.url, ev.id + '-' + a.lean)
       return {
         sourceUrl: a.url,
         lean: a.lean,

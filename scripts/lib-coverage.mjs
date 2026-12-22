@@ -147,7 +147,7 @@ export function selectCandidates(events, signals, now = Date.now()) {
     priorities[e.id] = { score, major, follow, breaking, life, official, foreign, headlines: 0 }
   }
   // 한 사건의 연관 기사 여러 개가 다른 사건의 요약 자리를 밀어내지 않도록 한다.
-  for (const h of bySignal) {
+  for (const [slot, h] of bySignal.entries()) {
     const key = articleKey(h.url)
     const members = rows.filter((e) => h.ids.includes(e.id))
     if (
@@ -163,9 +163,10 @@ export function selectCandidates(events, signals, now = Date.now()) {
       (e.articles.some((a) => matchesTopic(h, a.title, true)) ? 20 : 0) +
       (matchesTopic(h, e.title) ? 15 : 0) +
       Math.min(e.articles.length, 10)
-    const best = members
+    const ranked = members
       .filter((e) => (!isPublishable(e) || priorities[e.id].follow) && affinity(e) > 10)
-      .sort((a, b) => affinity(b) - affinity(a))[0]
+      .sort((a, b) => affinity(b) - affinity(a))
+    const best = ranked[0]
     if (!best) continue
     const priority = priorities[best.id]
     // 연결 원문에만 등장한 세부 소식이라면 일치하는 원문을 직접 읽는다.
@@ -182,6 +183,9 @@ export function selectCandidates(events, signals, now = Date.now()) {
       priority.source = source.url
     if (!priority.headlines) priority.score += 50
     priority.headlines++
+    ;(priority.slots ??= []).push(slot)
+    const backup = ranked.slice(1).find((e) => matchesTopic(h, e.title, true))
+    if (backup) (priorities[backup.id].backups ??= []).push(slot)
     priority.major = true
   }
   rows.sort((a, b) => priorities[b.id].score - priorities[a.id].score)
@@ -197,6 +201,7 @@ export function selectCandidates(events, signals, now = Date.now()) {
       .slice(0, 6)
       .forEach(take)
   rows.filter(isPublishable).slice(0, 45).forEach(take)
+  rows.filter((e) => priorities[e.id].backups).forEach(take)
   rows.forEach(take)
   return { events: [...picked], priorities, headlines: bySignal }
 }
