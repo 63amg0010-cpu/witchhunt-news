@@ -13,6 +13,9 @@ export function sourceInfo(row) {
     outlet: outletFromUrl(row.sourceUrl)?.name,
     category: row.category,
     chars: (row.text || row.mainText || '').length,
+    alternate: row.alternate === true,
+    followup: row.followup === true,
+    headlineTarget: row.headlineTarget === true,
   }
 }
 // 원본 진단 객체를 그대로 복사하지 않는다. 발행본에서 주소가 일치할 때만 조회하는 컴퓨터에서 제목을 붙인다.
@@ -34,7 +37,8 @@ export function articleChecks(diagnostics, categories) {
       if (outlets.has(item.outlet)) entry.outlet = item.outlet
       if (categories.includes(item.category)) entry.category = item.category
       if (Number.isSafeInteger(item.chars) && item.chars > 0) entry.chars = item.chars
-      if (item.switched === true) entry.switched = true
+      for (const key of ['switched', 'alternate', 'followup', 'headlineTarget'])
+        if (item[key] === true) entry[key] = true
       const fields = item.fields?.at(-1)
       if (Array.isArray(fields))
         entry.fields = fields

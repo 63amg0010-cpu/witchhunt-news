@@ -58,6 +58,21 @@ try {
       console.log('경고 #' + alertRef(a.key), a.message)
   if (status.coverage) {
     const c = status.coverage
+    if ([c.linkedOnly, c.reviewHeld, c.bodyUnavailable, c.noCandidate, c.notSelected].some(Number))
+      console.log(
+        '주요뉴스 미반영 원인별 건수',
+        '검수본에 핵심 내용 부족',
+        c.linkedOnly || 0,
+        '검수 보류',
+        c.reviewHeld || 0,
+        '본문 확보 실패',
+        c.bodyUnavailable || 0,
+        '후보 없음',
+        c.noCandidate || 0,
+        '기타 미선정',
+        c.notSelected || 0,
+      )
+    if (status.termsRemoved) console.log('해설 재검수 전 제외한 선택 용어', status.termsRemoved, '개')
     console.log(
       '주요뉴스 표본 대조',
       status.live ? '운영 반영' : '배포 전',
@@ -326,7 +341,8 @@ try {
         c.outlet,
         title || c.ref,
         c.chars && '본문 ' + c.chars + '자',
-        c.switched && '원문 교체',
+        c.headlineTarget && '주요뉴스',
+        c.followup ? '후속 보도' : c.switched ? '재시도 원문 교체' : c.alternate && '대체 원문',
         c.reasons.map((r) => labels[r] || labels.unknown).join(' → '),
         parts.join(', '),
       ]

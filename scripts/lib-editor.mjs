@@ -1,7 +1,7 @@
 import { focus } from './lib-depth.mjs'
 import { draftSchema } from './lib-draft-format.mjs'
 import { updated, evidenceUnits } from './lib-copy.mjs'
-import { patchPrompt, patchDraft, repairPlan } from './lib-repair.mjs'
+import { patchPrompt, patchDraft, repairPlan, simplifyIssue } from './lib-repair.mjs'
 import { join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { randomInt } from 'node:crypto'
@@ -62,6 +62,19 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
   }
   return async function edit(rows, issues, timeout, feedback, repairs = new Map()) {
     const patching = rows.every((r) => repairs.has(idOf(r)))
+    let recheckOnly = false
+    if (issues && patching && rows.length === 1) {
+      const row = rows[0],
+        id = idOf(row),
+        plan = repairs.get(id)
+      const revised = simplifyIssue(row, plan)
+      if (revised !== plan) {
+        repairs = new Map(repairs)
+        repairs.set(id, revised)
+        recheckOnly = revised.keys.length === 0
+        report.termsRemoved = (report.termsRemoved || 0) + plan.copy.terms.length - revised.copy.terms.length
+      }
+    }
     const plans = new Map()
     function parse(response, errors = new Map()) {
       if (!patching) return drafts(response, rows, issues, errors, plans)
@@ -120,23 +133,33 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
       }
       return result
     }
-    const input = patching ? patchPrompt(rows, repairs) : writePrompt(rows, issues, feedback)
-    let main = await request(active, input, format)
-    if (!verify && main.reason === 'ai_model' && !main.raw) {
-      for (const other of [fallback, original, candidate].filter((m) => m !== active)) {
-        const attempt = await request(other, input, format)
-        if (attempt.raw && parse(attempt).size) {
-          active = other
-          report.model = active
-          previous = { ...previous, active }
-          saveJson(historyPath, previous)
+    let baseline, input
+    if (recheckOnly) {
+      // 남은 항목을 모두 검사한다. 아래의 독립 검수까지 통과해야 채택한다.
+      const row = rows[0],
+        id = idOf(row)
+      const checked = patchDraft(row, repairs.get(id), {})
+      if (!checked) return { raw: '', reason: 'ai_quality', failures: new Map([[id, 'patch']]), plans }
+      baseline = new Map([[id, checked]])
+    } else {
+      input = patching ? patchPrompt(rows, repairs) : writePrompt(rows, issues, feedback)
+      let main = await request(active, input, format)
+      if (!verify && main.reason === 'ai_model' && !main.raw) {
+        for (const other of [fallback, original, candidate].filter((m) => m !== active)) {
+          const attempt = await request(other, input, format)
+          if (attempt.raw && parse(attempt).size) {
+            active = other
+            report.model = active
+            previous = { ...previous, active }
+            saveJson(historyPath, previous)
+          }
+          main = attempt
+          if (attempt.raw || attempt.reason !== 'ai_model') break
         }
-        main = attempt
-        if (attempt.raw || attempt.reason !== 'ai_model') break
       }
+      if (!main.raw) return main
+      baseline = parse(main, failures)
     }
-    if (!main.raw) return main
-    const baseline = parse(main, failures)
     const comparisonModel = active === candidate ? fallback : candidate
     let versus = null
     if (

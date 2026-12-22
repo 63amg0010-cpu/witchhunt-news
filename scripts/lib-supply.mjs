@@ -104,9 +104,57 @@ export function candidateOrder(missing, counts, priorities = {}) {
   }
   return [...new Set([...seats, ...queue])]
 }
+// 장중 수치, 다른 거래일, 예고와 의결을 같은 결과로 세지 않는다.
+// 제목만 비슷해서는 제외하지 않고 두 본문에서 동일한 최종 사실을 확인한다.
+function closingFact({ sourceTitle = '', text }) {
+  const index = sourceTitle.match(/코스피|코스닥/)?.[0]
+  if (!index || !/마감|종가/.test(sourceTitle) || /장중|예상|전망|시간외|특징주/.test(sourceTitle)) return
+  const lead = text.slice(0, 500).replace(/(\d),(?=\d{3}\b)/g, '$1')
+  const paragraph = lead
+    .split(/(?<=[.!?])\s+/)
+    .slice(0, 3)
+    .join(' ')
+  if (!paragraph.includes(index) || paragraph.includes(index === '코스피' ? '코스닥' : '코스피')) return
+  const price = paragraph.match(
+    /(?<![\d.])(\d{3,5}\.\d{1,2})(?:에|로|으로|을|를|선에서)\s*(?:거래를\s*마쳤|장을\s*마쳤|마감했|마감됐)/,
+  )
+  if (price) return index + price[1]
+}
+function sameDecision(a, b) {
+  const t = Date.parse(a.publishedAt),
+    u = Date.parse(b.publishedAt)
+  if (
+    !Number.isFinite(t) ||
+    !Number.isFinite(u) ||
+    Math.abs(t - u) > 12 * 3600000 ||
+    !a.sourceTitle ||
+    !b.sourceTitle ||
+    differentOutcome(a.sourceTitle, b.sourceTitle)
+  )
+    return false
+  const session = (ms) => Math.floor((ms + 9 * 3600000) / 86400000)
+  const close = closingFact(a)
+  if (close && session(t) === session(u) && close === closingFact(b)) return true
+  return [a, b].every(({ sourceTitle, text }) => {
+    const lead = text.slice(0, 650)
+    return (
+      isPrediction(sourceTitle) &&
+      /전쟁|암살/.test(sourceTitle) &&
+      /통과|가결/.test(sourceTitle) &&
+      !/예정|전망|부결|거부권|발효했다|서명했다/.test(sourceTitle) &&
+      /(?:미국|미|美)\s*의회/.test(lead) &&
+      /전쟁/.test(lead) &&
+      /암살|사망/.test(lead) &&
+      /금지/.test(lead) &&
+      /대통령|트럼프/.test(lead) &&
+      /서명(?:만|을)?\s*(?:남|하면|할 경우)/.test(lead)
+    )
+  })
+}
 export function duplicateSource(a, b) {
   const url = sourceKey(a.sourceUrl)
   if (url && url === sourceKey(b.sourceUrl)) return true
+  if (sameDecision(a, b)) return true
   const normalize = (s) => s.replace(/\s+/g, '')
   if (a.text.length >= 100 && normalize(a.text) === normalize(b.text)) return true
   if (
@@ -126,5 +174,16 @@ export function duplicateSource(a, b) {
 export function issueStrength(row) {
   const text = row.mainText
   const distinct = new Set(text.split(/(?<=[.!?])\s+/).filter((s) => s.length >= 12))
-  return Math.min(22, distinct.size) * 100 + Math.min(2000, text.length) / 20 + (row.otherText ? 25 : 0)
+  // 충분한 원문 중에서도 배경·대상·향후 일정이 명시된 사건이 해설에 적합하다.
+  const source = text + ' ' + (row.otherText || '')
+  const dimensions = [
+    /배경|이유|원인|목적|때문|위해|취지/,
+    /대상|가구|부담|해당|신청|피해|혜택|영향|적용/,
+    /시행|예정|계획|기한|절차|심의|발표할|결정할/,
+  ]
+  const points =
+    distinct.size >= 6
+      ? dimensions.filter((re) => re.test(source)).length * 200 + (row.otherText ? 150 : 0)
+      : 0
+  return Math.min(22, distinct.size) * 100 + Math.min(1980, text.length) / 20 + points
 }

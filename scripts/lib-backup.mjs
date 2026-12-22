@@ -39,7 +39,7 @@ export function verifiedReader(e, get = articleBody, counters = {}) {
 export function sourceSwitcher(events, rows, report, get = articleBody) {
   const byId = new Map(events.map((e) => [e.id, e]))
   const tried = new Set()
-  return async (row, deadline) => {
+  return async (row, deadline, reason) => {
     const e = byId.get(row.id)
     if (!e || tried.has(row.id) || tried.size >= 6 || row.followup || row.closing) return
     tried.add(row.id)
@@ -47,6 +47,8 @@ export function sourceSwitcher(events, rows, report, get = articleBody) {
       (a) => sourceKey(a.url) === sourceKey(row.sourceUrl),
     )
     if (!original) return
+    // 사건 불일치로 거절된 원문과 닮은 기사를 다시 고르지 않는다.
+    const anchor = reason === 'mismatch' ? e.title : original.title
     const reader = verifiedReader(e, get, report)
     const choices = e.articles
       .filter(
@@ -54,12 +56,14 @@ export function sourceSwitcher(events, rows, report, get = articleBody) {
           a.outlet !== original.outlet &&
           sourceKey(a.url) !== sourceKey(row.sourceUrl) &&
           !rows.some((other) => sourceKey(other.sourceUrl) === sourceKey(a.url)) &&
-          !differentOutcome(original.title, a.title) &&
-          !unrelated(original.title, a.title) &&
-          affinity(original.title, a.title) > 0 &&
+          !differentOutcome(e.title, a.title) &&
+          !unrelated(e.title, a.title) &&
+          !differentOutcome(anchor, a.title) &&
+          !unrelated(anchor, a.title) &&
+          affinity(anchor, a.title) > 0 &&
           Math.abs(Date.parse(original.publishedAt) - Date.parse(a.publishedAt)) <= 36 * 3600000,
       )
-      .sort((a, b) => affinity(original.title, b.title) - affinity(original.title, a.title))
+      .sort((a, b) => affinity(anchor, b.title) - affinity(anchor, a.title))
     for (const a of choices.slice(0, 2)) {
       if (deadline - Date.now() < 90000) break
       const text = await reader(a.url, row.id)
@@ -75,6 +79,7 @@ export function sourceSwitcher(events, rows, report, get = articleBody) {
         ...fromSource(text, a.publishedAt),
       }
       delete next.views
+      delete next.headlineFocus
       if (rows.some((other) => other !== row && duplicateSource(other, next))) continue
       report.sourceSwitches = (report.sourceSwitches || 0) + 1
       return next

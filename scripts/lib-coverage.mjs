@@ -179,8 +179,10 @@ export function selectCandidates(events, signals, now = Date.now()) {
       !priority.source &&
       !priority.follow &&
       !best.summarySourceUrl
-    )
+    ) {
       priority.source = source.url
+      priority.headlineFocus = h.title
+    }
     if (!priority.headlines) priority.score += 50
     priority.headlines++
     ;(priority.slots ??= []).push(slot)
@@ -257,6 +259,21 @@ export function auditCoverage(plan, events, rows = [], diagnostics = [], bodies 
     missing: total - included - partial,
     ...(total ? { percent: Math.round((100 * included) / total) } : {}),
     checked: complete ? 1 : 0,
+  }
+  // 한 헤드라인에 후보가 여럿이면 가장 진행된 단계를 한 번만 센다.
+  for (const o of outcomes) {
+    if (o.stage === 'covered') continue
+    const steps = o.matched.map((m) => m.stage)
+    const cause = steps.includes('approved')
+      ? 'linkedOnly'
+      : steps.includes('rejected')
+        ? 'reviewHeld'
+        : steps.some((s) => s === 'body_mismatch' || s === 'body_missing')
+          ? 'bodyUnavailable'
+          : !o.ids.length
+            ? 'noCandidate'
+            : 'notSelected'
+    stats[cause] = (stats[cause] || 0) + 1
   }
   return { stats, decisions, outcomes }
 }

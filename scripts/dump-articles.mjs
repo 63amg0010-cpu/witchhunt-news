@@ -96,6 +96,9 @@ for (const ev of queue) {
     editorialVersion: 4,
     major: !!priorities[ev.id]?.major,
     headlineTarget: !!priorities[ev.id]?.headlines,
+    ...(preferred && primary.sourceUrl === preferred.url && priorities[ev.id]?.headlineFocus
+      ? { headlineFocus: priorities[ev.id].headlineFocus }
+      : {}),
     headlineSlots: [...(priorities[ev.id]?.slots || []), ...(priorities[ev.id]?.backups || [])],
     importance: ev.importance,
     id: ev.id,
