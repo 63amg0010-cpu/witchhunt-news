@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { existsSync } from 'node:fs'
 import { repo, readJson } from './lib-files.mjs'
 import { hermesNotice as notice } from './lib-notice.mjs'
-import { assess } from './lib-monitor.mjs'
+import { assess, delivery } from './lib-monitor.mjs'
 import { git, liveState } from './lib-publish.mjs'
 import { isPublishable } from './lib-quality.mjs'
 const read = (name) => {
@@ -29,12 +29,13 @@ try {
       if (current === 'unreachable') flags.push('운영 사이트 조회 실패')
       else if (current !== 'match') flags.push('운영 기사 또는 해설 불일치')
     }
-    if (flags.length) {
+    const messages = delivery(status, time, flags)
+    if (messages.length) {
       console.log(
-        json ? JSON.stringify(notice(status, time, flags)) : 'ALERT ' + time + ' ' + flags.join(', '),
+        json ? JSON.stringify(notice(status, time, messages)) : 'ALERT ' + time + ' ' + messages.join(', '),
       )
       process.exitCode = 1
-    } else if (json) console.log(JSON.stringify(notice(status, time, flags)))
+    } else if (json) console.log(JSON.stringify(notice(status, time, messages)))
     else
       console.log(
         'OK',

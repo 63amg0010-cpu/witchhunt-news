@@ -60,7 +60,17 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
     proof: 0,
     approved: 0,
   }
-  return async function edit(rows, issues, timeout, feedback, repairs = new Map()) {
+  let crossUnavailable = false
+  return async function edit(rows, issues, timeout, feedback, repairs = new Map(), repeated = false) {
+    // 같은 내용이 두 차례 반려된 경우 마지막 작성 기회만 다른 모델에 준다. 검수와 기본 모델은 유지한다.
+    const cross =
+      repeated &&
+      !verify &&
+      !issues &&
+      !crossUnavailable &&
+      timeout >= 90000 &&
+      (report.crossRequests || 0) < 4
+    const secondary = active === candidate ? original : candidate
     const patching = rows.every((r) => repairs.has(idOf(r)))
     let recheckOnly = false
     if (issues && patching && rows.length === 1) {
@@ -143,7 +153,16 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
       baseline = new Map([[id, checked]])
     } else {
       input = patching ? patchPrompt(rows, repairs) : writePrompt(rows, issues, feedback)
-      let main = await request(active, input, format)
+      let main
+      if (cross) {
+        report.crossRequests = (report.crossRequests || 0) + 1
+        main = await request(secondary, input, format)
+        if (!main.raw && main.reason === 'ai_model') {
+          crossUnavailable = true
+          main = null
+        }
+      }
+      main ??= await request(active, input, format)
       if (!verify && main.reason === 'ai_model' && !main.raw) {
         for (const other of [fallback, original, candidate].filter((m) => m !== active)) {
           const attempt = await request(other, input, format)
@@ -164,6 +183,7 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
     let versus = null
     if (
       compare &&
+      !cross &&
       !patching &&
       !issues &&
       baseline.size &&
@@ -326,7 +346,10 @@ export function createEditor({ call, writePrompt, report, dir = data, now = Date
         if (!winner || score > winner.score || (score === winner.score && !newer))
           winner = { score, approved }
       }
-      if (winner) selected.set(idOf(row), winner.approved)
+      if (winner) {
+        selected.set(idOf(row), winner.approved)
+        if (cross && !crossUnavailable) report.crossAccepted = (report.crossAccepted || 0) + 1
+      }
       if (versus?.size) {
         const c = report.comparison
         if (!baseline.has(idOf(row)) || !versus.has(idOf(row))) continue

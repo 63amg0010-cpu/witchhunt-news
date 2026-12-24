@@ -1,9 +1,10 @@
+import { memory, seedMemory } from './lib-memory.mjs'
 import { sourceInfo } from './lib-article-checks.mjs'
 import { sourceSwitcher } from './lib-backup.mjs'
-import { covered, auditCoverage, coverageWarning } from './lib-coverage.mjs'
+import { improvedCoverage, covered, auditCoverage, coverageWarning } from './lib-coverage.mjs'
 import { editionStats } from './lib-depth.mjs'
 import { needsRewrite, hold, inspectEdition } from './lib-edition.mjs'
-import { advisory } from './lib-monitor.mjs'
+import { delivered } from './lib-monitor.mjs'
 import { refill, supply, categoryCounts } from './lib-supply.mjs'
 import { allowance, editingBy, minute, workerStop } from './lib-budget.mjs'
 import { checkUpdate } from './lib-codex.mjs'
@@ -87,6 +88,12 @@ function measure(events, complete = false) {
 async function work() {
   progress('collect')
   prepare()
+  const last = join(repo, '.pipeline', 'status.json')
+  try {
+    if (existsSync(last)) seedMemory(data, readJson(last))
+  } catch {
+    console.warn('직전 보류 이력 확인 불가')
+  }
   const short = report.limitMinutes < 50
   const askAI = editor(report)
   process.env.WITCHHUNT_GROUP_MODEL = report.model
@@ -119,10 +126,13 @@ async function work() {
   const rows = input('_articles.json')
   auditRows = rows
   report.requested = rows.length
+  const initial = rows.length
   const needs = new Set(events.filter((e) => !isPublishable(e)).map((e) => e.id))
   if (needs.size && !rows.some((r) => needs.has(r.id))) throw Error('no_body')
   progress('summaries')
+  const prior = memory()
   const ai = await generate(rows, false, {
+    prior,
     askAI,
     report,
     extend: refill(
@@ -130,9 +140,19 @@ async function work() {
       input('article-reserve.json'),
       Date.now(),
       (i, e) => plan.headlines?.[i] && covered(plan.headlines[i], e),
+      rows.filter((r) => needs.has(r.id)).length,
     ),
-    switchSource: sourceSwitcher(events, rows, report),
+    switchSource: sourceSwitcher(events, rows, report, undefined, prior),
   })
+  function saveHistory(final = false) {
+    const declined = new Map(report.diagnostics.summaries.map((d) => [d.position, d.reasons.at(-1)]))
+    for (const [i, r] of rows.entries()) {
+      if (declined.has(i + 1) ? !declined.get(i + 1) || final : !final) continue
+      prior.track(r, declined.get(i + 1))
+    }
+    prior.save()
+  }
+  saveHistory()
   report.summaries = ai.count
   report.attempts = ai.attempts
   if (ai.reason) report.problems.push(ai.reason)
@@ -145,12 +165,23 @@ async function work() {
   if (report.applied !== ai.count) throw Error('review_failed')
   const proof = input('_summaries.json')
   const edition = inspectEdition(feed, rows, proof)
+  const previous = new Map(
+    events.filter((e) => e.reviewVersion === 2 && isPublishable(e)).map((e) => [e.id, e]),
+  )
+  for (const r of rows.filter((r) => r.revisit)) {
+    const event = feed.events.find((e) => e.id === r.id)
+    if (!event || !proof[r.id] || !previous.has(r.id) || edition.findings.some((f) => f.event === event))
+      continue
+    if (!improvedCoverage(plan.headlines, previous.get(r.id), event, r.headlineSlots))
+      edition.findings.push({ event, fresh: true, reasons: ['coverage'] })
+  }
   report.readerChecked = edition.checked
   report.readerHeld = edition.findings.length
   if (edition.findings.length) {
     for (const { event, fresh, reasons } of edition.findings) {
       const index = rows.findIndex((r) => r.id === event.id)
       if (fresh) {
+        prior.track(rows[index], reasons[0])
         report.applied--
         report.summaries--
       }
@@ -159,12 +190,20 @@ async function work() {
         reasons,
         ...sourceInfo(rows[index] || { sourceUrl: event.summarySourceUrl, category: event.category }),
       })
-      hold(event)
+      if (fresh && previous.has(event.id)) feed.events[feed.events.indexOf(event)] = previous.get(event.id)
+      else hold(event)
     }
+    prior.save()
     report.problems.push('ai_quality')
     saveJson(join(data, feedFile), feed)
     if (rows.length && !report.applied) throw Error('no_summary')
   }
+  saveHistory(true)
+  const appliedIds = new Set(
+    feed.events.filter((e) => report.applied && e.summarizedAt === feed.summarizedAt).map((e) => e.id),
+  )
+  report.headlineRecovered = rows.filter((r) => r.revisit && appliedIds.has(r.id)).length
+  report.backupAccepted = rows.slice(initial).filter((r) => appliedIds.has(r.id)).length
   try {
     measure(feed.events, true)
   } catch {
@@ -261,4 +300,4 @@ try {
   console.error('원격 상태 전송 실패')
   process.exitCode = 1
 }
-if (report.state !== 'ok' && !advisory(statusSnapshot(report))) process.exitCode = 1
+if (report.state !== 'ok' && !delivered(statusSnapshot(report))) process.exitCode = 1

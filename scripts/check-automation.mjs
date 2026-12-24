@@ -257,6 +257,37 @@ try {
         ? '비교 결과 없음'
         : `두 초안 확보 ${c.paired}건, 기본 우세 ${c.baselineWins}건, 비교 우세 ${c.candidateWins}건, 동점 ${c.ties}건, 모두 탈락 ${c.neither}건`,
     )
+  if (status.trend) {
+    const t = status.trend
+    const delta = (n) => (Number.isInteger(n) ? (n > 0 ? '+' : '') + n + '%p' : '비교 전')
+    console.log(
+      '직전',
+      t.priorRuns,
+      '회 대비 요약',
+      delta(t.summaryChange),
+      '주요뉴스',
+      delta(t.coverageChange),
+      '반복 보류',
+      t.repeated,
+      '건, 반복 장애',
+      t.recurringProblems,
+      '종류',
+    )
+    console.log(
+      '반복 요청 방지',
+      status.repeatSkipped || 0,
+      '회, 예비 요약 승인',
+      status.backupAccepted || 0,
+      '건, 다른 모델 재작성',
+      status.crossRequests || 0,
+      '회, 승인',
+      status.crossAccepted || 0,
+      '건, 주요뉴스 보완',
+      status.headlineRecovered || 0,
+      '/',
+      status.headlineRepairs || 0,
+    )
+  }
   const d = status.daily
   if (d) {
     const pct = (n) => (n === null ? '대상 없음' : n + '%')
@@ -268,8 +299,10 @@ try {
       pct(d.summaryPct),
       '초안 검수 통과율',
       pct(d.reviewPct),
-      '해설 완료율',
+      '해설 후보 통과율',
       pct(d.issuePct),
+      '해설 목표 달성률',
+      pct(d.issueGoalPct ?? null),
     )
     console.log(
       '대체 본문',

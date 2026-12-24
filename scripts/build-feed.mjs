@@ -1,3 +1,4 @@
+import {memory} from './lib-memory.mjs'
 import { decodeEntities } from './lib-quality.mjs'
 import {clues,affinity} from '../shared/identity.mjs'
 import {cluster,checkGroups,detachConflicts} from './lib-groups.mjs'
@@ -656,7 +657,15 @@ async function main() {
   }
 
   // 이전 발행본에 잘못 붙어 있던 기사도 새 보도와 함께 다시 묶는다.
-  const detached=detachConflicts(oldEvents)
+  const prior=process.env.WITCHHUNT_WORK ? memory() : null
+  const detached=detachConflicts([...oldEvents,...all])
+  // 대표 사건과 맞지 않던 기사를 그 기사 자신의 제목으로 다시 묶어 본다.
+  const retrySeeds=[...oldEvents,...all].flatMap(e=>e.articles.filter(a=>prior?.mismatch(a.url,e.title))
+    .map(a=>({...a,pubDate:a.publishedAt,category:e.category})))
+  const missedHeadlines=watch.headlines.filter(h=>![...oldEvents,...all].some(e=>matchesTopic(h,e.title,true)))
+  const keys=new Set(missedHeadlines.map(h=>articleKey(h.url)).filter(Boolean))
+  const headlineSeeds=[...unique,...extraPool].filter(a=>a.outlet&&a.lean!=='unknown'&&
+    (keys.has(articleKey(a.url))||missedHeadlines.some(h=>matchesTopic(h,a.title,true))))
   const niche = [...unique,...extraPool].filter(a=>isPrediction(a.title)||/가상자산|비트코인|암호화폐|이더리움|스테이블코인|블록체인/.test(a.title))
   function restore(removed,extra=[]){
     const pool=[...removed,...extra]
@@ -679,7 +688,7 @@ async function main() {
     const seeds=new Set([...removed,...extra].map(a=>articleKey(a.url)))
     return buildEventsFromFeeds(candidates).filter(e=>e.articles.some(a=>seeds.has(articleKey(a.url))))
   }
-  const recovered=restore(detached,niche)
+  const recovered=restore([...retrySeeds,...headlineSeeds,...detached],niche)
   all.push(...recovered)
   // 예고 기사와 표결·판결 후속 기사가 별도 묶음으로 나뉘어도 연결한다.
   // 제목 단서·시각이 맞아야 하며, 나중에 본문에서 실제 진행을 다시 확인한다.
@@ -717,6 +726,12 @@ async function main() {
   console.log(
     `진보 RSS ${progArticles.length}건 수집 → 사건에 ${progAdded}건 보강 (희소 단어 조건으로 ${progRareAdded}건 추가)`,
   )
+  const afterMerge=detachConflicts(combined)
+  if(afterMerge.length) {
+    detached.push(...afterMerge)
+    const ids=new Set(combined.map(e=>e.id))
+    for(const e of mergeEvents(restore(afterMerge)))if(!ids.has(e.id)){combined.push(e);ids.add(e.id)}
+  }
   for(const e of combined)prepareEvent(e)
   const restoredUrls=new Set(detached.map(a=>articleKey(a.url)))
   const checks={detached:detached.length,regrouped:recovered.filter(e=>e.articles.some(a=>restoredUrls.has(articleKey(a.url)))).length}

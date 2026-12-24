@@ -112,6 +112,13 @@ export function covered(row, e) {
   const text = e.title + ' ' + e.summary
   return matchesTopic(row, e.title, true) || matchesTopic(row, text, true)
 }
+// 같은 사건을 다시 편집할 때 기존 주요 사실을 잃거나 새 사실을 보완하지 못하면 이전 검수본을 유지한다.
+export function improvedCoverage(headlines, old, next, slots) {
+  return (
+    slots.some((i) => headlines[i] && !covered(headlines[i], old) && covered(headlines[i], next)) &&
+    headlines.every((h) => !covered(h, old) || covered(h, next))
+  )
+}
 export const candidateLimit = 120
 export function selectCandidates(events, signals, now = Date.now()) {
   const priorities = {}
@@ -167,7 +174,33 @@ export function selectCandidates(events, signals, now = Date.now()) {
       .filter((e) => (!isPublishable(e) || priorities[e.id].follow) && affinity(e) > 10)
       .sort((a, b) => affinity(b) - affinity(a))
     const best = ranked[0]
-    if (!best) continue
+    if (!best) {
+      // 이미 검수된 요약이 보도 링크에만 있는 주요 사실을 놓쳤다면 원문을 지정해 보완한다.
+      for (const e of members
+        .filter((e) => e.reviewVersion === 2 && isPublishable(e))
+        .sort((a, b) => affinity(b) - affinity(a))) {
+        const p = priorities[e.id]
+        const linked = e.articles.find(
+          (a) =>
+            matchesTopic(h, a.title, true) &&
+            !unrelated(e.title, a.title) &&
+            !differentOutcome(e.title, a.title) &&
+            (matchesTopic(h, e.title) || matchesTopic({ title: e.title }, a.title)),
+        )
+        if (!linked || p.follow || p.source) continue
+        Object.assign(p, {
+          revisit: true,
+          major: true,
+          source: linked.url,
+          headlineFocus: h.title,
+          headlines: 1,
+          slots: [slot],
+        })
+        p.score += 40
+        break
+      }
+      continue
+    }
     const priority = priorities[best.id]
     // 연결 원문에만 등장한 세부 소식이라면 일치하는 원문을 직접 읽는다.
     const source =

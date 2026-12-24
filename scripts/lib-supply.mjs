@@ -1,3 +1,4 @@
+import { issueEvidence } from './lib-issue-plan.mjs'
 import { distinctBodies } from './lib-contrast.mjs'
 import { differentOutcome } from '../shared/topics.mjs'
 import { affinity } from '../shared/identity.mjs'
@@ -41,7 +42,7 @@ export function prioritize(rows, counts) {
   return [...first, ...rows.filter((r) => !first.has(r))]
 }
 // 이미 완성된 기사에 관점 비교만 추가할 때는 새 기사로 세지 않는다.
-export function refill(events, reserve, now = Date.now(), coveredSlot) {
+export function refill(events, reserve, now = Date.now(), coveredSlot, target = 0) {
   const current = new Map(events.map((e) => [e.id, e]))
   return (accepted) => {
     const updated = new Map(current)
@@ -70,7 +71,7 @@ export function refill(events, reserve, now = Date.now(), coveredSlot) {
       ...new Set([...head.slice(0, 2), ...prioritize([...slots], counts), ...head, ...reserve]),
     ]
     const required = new Set([...slots, ...head])
-    const count = Math.min(4, Math.max(minimum - next12, required.size, added ? 0 : 1))
+    const count = Math.min(4, Math.max(target - added, minimum - next12, required.size, added ? 0 : 1))
     const batch = choices.slice(0, count)
     for (const r of batch) reserve.splice(reserve.indexOf(r), 1)
     return batch
@@ -185,5 +186,11 @@ export function issueStrength(row) {
     distinct.size >= 6
       ? dimensions.filter((re) => re.test(source)).length * 200 + (row.otherText ? 150 : 0)
       : 0
-  return Math.min(22, distinct.size) * 100 + Math.min(1980, text.length) / 20 + points
+  const evidence = issueEvidence(row)
+  return (
+    Math.min(22, distinct.size) * 100 +
+    Math.min(1980, text.length) / 20 +
+    points +
+    (distinct.size >= 6 ? evidence.signals * 180 + (evidence.complete ? 3000 : 0) : 0)
+  )
 }

@@ -83,7 +83,15 @@ export async function checkGroups(events, priorities, call, model, deadline) {
       .filter((a) => sourceKey(a.url) !== anchor && a.title !== e.title)
       .map((a) => ({ e, a, score: affinity(e.title, a.title) }))
       .sort((a, b) => a.score - b.score)
-    for (const item of linked.filter((t) => t.score <= 5).slice(0, 4)) {
+    // 요약용으로 지정된 원문과 후속 보도를 우선 대조한다. 단어가 많이 겹쳐도 별개 행위일 수 있다.
+    const priority = priorities[e.id]
+    const important = ({ a }) =>
+      a.url === priority?.source ||
+      (priority?.follow && Date.parse(a.publishedAt) > Date.parse(e.publishedAt))
+    const pending = linked
+      .filter((t) => t.score <= 5 || important(t))
+      .sort((a, b) => Number(important(b)) - Number(important(a)))
+    for (const item of pending.slice(0, 4)) {
       const k = JSON.stringify([e.title, item.a.title])
       if (!pairs.has(k)) {
         work.push(item)

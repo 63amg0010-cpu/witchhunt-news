@@ -30,6 +30,7 @@ export function notice(status, time, flags, pending = false) {
   const alerts = [...new Set(flags)].map((message) => {
     const entry = known.get(message)
     const code =
+      (message.startsWith('하루 품질 점검') && 'ai_quality') ||
       entry?.code ||
       codes.get(message) ||
       (message.startsWith('주요뉴스 반영률') && 'low_coverage') ||

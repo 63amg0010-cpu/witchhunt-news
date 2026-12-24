@@ -1,3 +1,4 @@
+import { memory } from './lib-memory.mjs'
 import { verifiedReader } from './lib-backup.mjs'
 import { candidateOrder, duplicateSource, categoryCounts, minimum } from './lib-supply.mjs'
 import { fromSource } from './lib-dates.mjs'
@@ -11,15 +12,20 @@ const feed = readJson(join(data, 'public', 'feed.json'))
 const { priorities } = process.env.WITCHHUNT_WORK
   ? readJson(join(data, 'coverage-plan.json'))
   : { priorities: {} }
+const prior = process.env.WITCHHUNT_WORK ? memory() : null
 const stages = {}
 const missing = candidateOrder(
   feed.events.filter((ev) => !isPublishable(ev)),
   categoryCounts(feed.events.filter(isPublishable)),
   priorities,
 )
+const revisit = feed.events
+  .filter((e) => isPublishable(e) && priorities[e.id]?.revisit)
+  .sort((a, b) => priorities[b.id].score - priorities[a.id].score)
+  .slice(0, 2)
 const checked = comparisons()
 const compare = feed.events.filter((ev) => {
-  if (!isPublishable(ev) || ev.views) return false
+  if (revisit.includes(ev) || !isPublishable(ev) || ev.views) return false
   return contrastPairs(ev, checked[ev.id]).length > 0
 })
 // 정상 회차는 기존 20건 한도 유지. 요약이 거의 없으면 복구에 필요한 여유분을 둔다.
@@ -65,27 +71,37 @@ if (
   const slots = Math.min(2, compare.length)
   queue.splice(limit - slots, 0, ...queue.splice(missing.length, slots))
 }
+queue.splice(Math.min(limit, queue.length), 0, ...revisit)
+let repairs = 0
 for (const ev of queue) {
   if (Date.now() >= Number(process.env.WITCHHUNT_STEP_END)) break
-  const extra = out.length >= limit
+  const revisiting = revisit.includes(ev)
+  const extra = !revisiting && out.length - repairs >= limit
+  if (extra && isPublishable(ev)) continue
   if (
     extra &&
     (!process.env.WITCHHUNT_WORK ||
       reserve.length >= 8 ||
-      isPublishable(ev) ||
       Number(process.env.WITCHHUNT_STEP_END) - Date.now() < 85000)
   )
     break
   counts.bodyAttempts++
   const preferred = ev.articles.find((a) => a.url === priorities[ev.id]?.source)
-  const read = verifiedReader(ev, articleBody, counts)
+  const read = verifiedReader(ev, articleBody, counts, prior)
+  const skipped = counts.repeatSkipped || 0
   const before = counts.bodyMismatch || 0
   const primary = await primaryBody(ev, read, Date.now(), preferred)
   if (!primary) {
-    stages[ev.id] = (counts.bodyMismatch || 0) > before ? 'body_mismatch' : 'body_missing'
+    stages[ev.id] =
+      (counts.repeatSkipped || 0) > skipped
+        ? 'repeat_held'
+        : (counts.bodyMismatch || 0) > before
+          ? 'body_mismatch'
+          : 'body_missing'
     counts.bodyMisses++
     continue
   }
+  if (revisiting && primary.sourceUrl !== preferred?.url) continue
   if ([...out, ...reserve].some((row) => duplicateSource(row, primary))) {
     stages[ev.id] = 'duplicate'
     counts.duplicateBodies++
@@ -95,6 +111,7 @@ for (const ev of queue) {
   const row = {
     editorialVersion: 4,
     major: !!priorities[ev.id]?.major,
+    ...(revisiting ? { revisit: true } : {}),
     headlineTarget: !!priorities[ev.id]?.headlines,
     ...(preferred && primary.sourceUrl === preferred.url && priorities[ev.id]?.headlineFocus
       ? { headlineFocus: priorities[ev.id].headlineFocus }
@@ -117,7 +134,7 @@ for (const ev of queue) {
   }
   const pairs = contrastPairs(ev, checked[ev.id])
   if (!extra && pairs.length) {
-    contrastStats.limit--
+    if (contrastStats.limit > 0) contrastStats.limit--
     const source = async (a) => {
       const text = await read(a.url, ev.id + '-' + a.lean)
       return {
@@ -132,11 +149,13 @@ for (const ev of queue) {
     const views = await readContrast(pairs, source, counts)
     if (views) row.views = views
   }
-  if (!isPublishable(ev) || row.views) {
+  if (revisiting) repairs++
+  if (revisiting || !isPublishable(ev) || row.views) {
     stages[ev.id] = extra ? 'reserve' : 'queued'
     ;(extra ? reserve : out).push(row)
   }
 }
+counts.headlineRepairs = repairs
 if (process.env.WITCHHUNT_WORK) saveJson(join(data, 'body-stages.json'), stages)
 saveJson(join(data, '_articles.json'), out)
 if (process.env.WITCHHUNT_WORK) saveJson(join(data, 'article-reserve.json'), reserve)

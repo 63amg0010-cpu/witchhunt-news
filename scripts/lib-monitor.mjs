@@ -76,3 +76,53 @@ export function advisory(status) {
     (!status.issueRequests || status.issues > 0)
   )
 }
+
+// 상태 점검은 매번 실행한다. 정기 보고로 옮길 수 있는 것은 배포가 확인된 편집 주의뿐이다.
+export function delivered(status) {
+  return !!(
+    status?.github &&
+    status.live &&
+    ['ok', 'partial'].includes(status.state) &&
+    (!status.requested || status.summaries / status.requested >= 0.5) &&
+    (status.state === 'ok' || status.problems?.length > 0) &&
+    (status.problems || []).every((p) => ['기사 품질 기준 미달', '이슈 해설 목표 미달'].includes(p))
+  )
+}
+export function delivery(status, time, flags) {
+  if (!delivered(status) || status.uploaded === false) return flags
+  const editorial = new Set([
+    '기사 품질 기준 미달',
+    '이슈 해설 목표 미달',
+    '해설 누락',
+    '주요뉴스 대조 자료 부족',
+    ...rejectionMessages(status),
+  ])
+  const immediate = flags.filter(
+    (f) => !editorial.has(f) && !f.startsWith('주요뉴스 반영률') && !f.startsWith('요약 완료율'),
+  )
+  const d = status.daily
+  if (!d || d.date !== time.slice(0, 10)) return flags
+  if (!time.endsWith('18:05')) return immediate
+  const attention =
+    d.partial ||
+    d.failed ||
+    d.coverageLow ||
+    d.issueShort ||
+    d.contextFailures ||
+    (d.summaryPct != null && d.summaryPct < 90) ||
+    (d.reviewPct != null && d.reviewPct < 80) ||
+    immediate.length < flags.length
+  if (!attention) return immediate
+  const parts = [
+    '하루 품질 점검',
+    '운영 반영 ' + d.liveRuns + '/' + d.runs + '회',
+    '요약 ' + d.summaries + '/' + d.requested + '건',
+  ]
+  if (d.issueTarget) parts.push('해설 ' + d.issues + '/' + d.issueTarget + '건')
+  if (d.headlines) parts.push('주요뉴스 ' + d.included + '/' + d.headlines + '건')
+  if (d.mismatches) parts.push('사건 불일치 ' + d.mismatches + '건')
+  if (d.repeatSkipped) parts.push('반복 요청 방지 ' + d.repeatSkipped + '회')
+  if (d.coverageUnavailable) parts.push('주요뉴스 대조 불가 ' + d.coverageUnavailable + '회')
+  if (d.contextFailures) parts.push('관련 기사·생활 설명 처리 오류 ' + d.contextFailures + '회')
+  return [...immediate, parts.join(' · ')]
+}

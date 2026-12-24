@@ -3,7 +3,7 @@ import { categories } from './lib-supply.mjs'
 import { publicFailures } from './lib-diagnostics.mjs'
 import { join } from 'node:path'
 import { saveJson, repo, readJson } from './lib-files.mjs'
-import { daily, counters } from './lib-daily.mjs'
+import { daily, trend, counters } from './lib-daily.mjs'
 import { models } from './lib-editor.mjs'
 import { git } from './lib-publish.mjs'
 
@@ -219,6 +219,11 @@ export function statusSnapshot(report) {
 export function record(report) {
   const status = statusSnapshot(report)
   status.daily = daily(status)
+  try {
+    status.trend = trend(status)
+  } catch {
+    console.warn('이전 회차와의 비교를 건너뜁니다.')
+  }
   // 설치 버전은 노트북 안에서만 보관한다.
   saveJson(join(repo, '.pipeline', 'status.json'), {
     ...status,

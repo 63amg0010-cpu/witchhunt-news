@@ -1,3 +1,4 @@
+import { issuePlan, issueEvidence } from './lib-issue-plan.mjs'
 import { verifiedReader } from './lib-backup.mjs'
 import { distinctBodies } from './lib-contrast.mjs'
 import { sameSubject } from '../shared/story.mjs'
@@ -79,7 +80,7 @@ for (const e of picked) {
       break
     }
   }
-  out.push({
+  const row = {
     editorialVersion: 4,
     dates: primary.dates,
     otherDates: dateMap(otherText, other?.publishedAt),
@@ -96,7 +97,11 @@ for (const e of picked) {
     articleTitles: [sourceTitle, other?.title].filter(Boolean),
     mainText: main,
     otherText,
-  })
+  }
+  const basis = issueEvidence(row)
+  if (process.env.WITCHHUNT_WORK && !wanted && (basis.lines < 6 || basis.signals < 2)) continue
+  row.issuePlan = issuePlan(row)
+  out.push(row)
   console.log(`  ${e.id} 본문 ${main.length}자 / 보조 ${otherText.length}자 | ${e.title.slice(0, 30)}`)
 }
 

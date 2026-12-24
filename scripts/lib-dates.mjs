@@ -53,10 +53,21 @@ function tokens(text, source = false) {
   let normalized = text.normalize('NFKC').replace(/(\d),(?=\d{3}(?:\D|$))/g, '$1')
   normalized = formatDates(normalized)
     .replace(/(?:−|마이너스\s*)(?=\d)/g, '-')
+    .replace(/(\d)\s*퍼센트\s*포인트/g, '$1%p')
     .replace(/(%|퍼센트)\s*(?:포인트|[pP](?![a-zA-Z]))/g, '%p')
     .replace(/(\d)\s*퍼센트/g, '$1%')
+    // 같은 날짜의 괄호 표기와 수치의 표기 단위만 정규화한다. 기사 발행일을 근거로 날짜를 만들지 않는다.
+    .replace(/(?<![\d.])(\d+)\s*천\s*(?=만\s*원)/g, (_, n) => n + '000')
+    .replace(/(\d)\s*(킬로미터|킬로그램)/g, (_, n, u) => n + { 킬로미터: 'km', 킬로그램: 'kg' }[u])
+    .replace(
+      /((?:\d{4}\s*년\s*)?\d{1,2}\s*월\s*)(\d{1,2})일(?:\s*\([월화수목금토일](?:요일)?\))?\s*(?:부터|[~∼～–])\s*(\d{1,2})일(?=\s*(?:까지|사이|에|[.,]|$))/g,
+      (raw, prefix, a, b) => (Number(b) >= Number(a) ? prefix + a + '일 ' + prefix + b + '일' : raw),
+    )
     // 같은 달임이 명시된 범위의 양 끝만 허용한다.
-    .replace(/((?:\d{4}\s*년\s*)?\d{1,2}\s*월\s*)(\d{1,2})일?\s*[~∼～]\s*(\d{1,2})일/g, '$1$2일 $1$3일')
+    .replace(
+      /((?:\d{4}\s*년\s*)?\d{1,2}\s*월\s*)(\d{1,2})일?\s*[~∼～]\s*(\d{1,2})일/g,
+      (raw, prefix, a, b) => (Number(b) >= Number(a) ? prefix + a + '일 ' + prefix + b + '일' : raw),
+    )
     .replace(/(\d+)\s*일(?=\s*(?:동안|간(?![가-힣])|째|만에|이내|이상|이하|가량|걸|소요|연속))/g, (_, n) => {
       values.push('기간' + n + '일')
       return ' '
@@ -88,7 +99,13 @@ function tokens(text, source = false) {
     normalized.match(
       /[-+]?\d+(?:\.\d+)?(?:%포인트|%p|%|조원|억원|만원|억달러|만달러|달러|원|조|억|만|명|건|년|월|일|회|위|배|대|점|개월|개|시간|시|분기|분|초|km|kg|가구|척|거래일|주|곳|세|차)?/gi,
     ) || []
-  return values.concat(rest.map((s) => decimal(s).replace(/^0+(?=\d+[월일]$)/, '')))
+  return values.concat(
+    rest.map((s) =>
+      decimal(s)
+        .replace(/(?:KM|KG)$/gi, (u) => u.toLowerCase())
+        .replace(/^0+(?=\d+[월일]$)/, ''),
+    ),
+  )
 }
 export function groundedNumbers(copy, source) {
   const known = new Set(tokens(source, true))
