@@ -1,106 +1,108 @@
 {
-  "startedAt": "2026-12-24T09:05:06.886Z",
-  "finishedAt": "2026-12-24T09:30:45.540Z",
+  "startedAt": "2026-12-24T15:05:07.178Z",
+  "finishedAt": "2026-12-24T15:32:46.947Z",
   "state": "partial",
   "stage": "deploy",
   "github": true,
   "live": true,
   "requested": 24,
-  "summaries": 18,
-  "issueRequests": 6,
-  "issues": 1,
-  "bodyAttempts": 28,
-  "bodyMisses": 0,
-  "alternates": 20,
-  "viewPairs": 8,
-  "duplicates": 230,
-  "reviewed": 25,
-  "rejected": 5,
-  "screenedOut": 16,
+  "summaries": 19,
+  "issueRequests": 2,
+  "issues": 2,
+  "bodyAttempts": 32,
+  "bodyMisses": 3,
+  "alternates": 14,
+  "viewPairs": 2,
+  "duplicates": 227,
+  "reviewed": 36,
+  "rejected": 14,
+  "screenedOut": 3,
   "viewsDropped": 0,
-  "aiCalls": 51,
+  "aiCalls": 50,
+  "crossRequests": 2,
+  "crossAccepted": 1,
+  "issueTarget": 2,
+  "backupAccepted": 2,
+  "headlineRepairs": 0,
+  "headlineRecovered": 0,
   "collected": 120,
-  "applied": 18,
-  "attempts": 21,
-  "issueAttempts": 7,
-  "ready": 60,
-  "published": 60,
-  "pending": 60,
-  "comparisons": 3,
+  "applied": 19,
+  "attempts": 20,
+  "issueAttempts": 3,
+  "ready": 65,
+  "published": 65,
+  "pending": 55,
+  "comparisons": 2,
   "staleQuotesHeld": 0,
-  "duplicateBodies": 0,
+  "duplicateBodies": 1,
   "groupChecks": 48,
   "groupRemoved": 19,
   "groupPending": 0,
   "groupCalls": 1,
-  "regrouped": 8,
-  "detached": 0,
+  "regrouped": 13,
+  "detached": 35,
   "bodyMismatch": 2,
-  "sourceSwitches": 1,
   "alternatePairs": 0,
-  "readerChecked": 60,
+  "readerChecked": 65,
   "readerHeld": 1,
-  "refreshRequested": 3,
-  "followupsUsed": 4,
-  "majorRewrites": 1,
-  "detailCount": 18,
-  "meanSummary": 232,
-  "meanBackground": 107,
-  "meanDetail": 339,
-  "issueTarget": 2,
+  "refreshRequested": 0,
+  "followupsUsed": 2,
+  "detailCount": 19,
+  "meanSummary": 212,
+  "meanBackground": 108,
+  "meanDetail": 320,
   "probeSize": 2,
   "probePassed": 1,
   "summaryExtras": 4,
-  "issueExtras": 4,
-  "next6": 52,
-  "next12": 41,
-  "revision": "cdc5a24f0c99be3475021a1b81385afa35bd35c7",
+  "issueExtras": 0,
+  "next6": 54,
+  "next12": 52,
+  "revision": "0f32a43a071092ad841b916631c9981df3f3c1a8",
   "candidates": {
-    "정치": 17,
-    "경제": 17,
-    "사회": 53,
-    "국제": 16,
-    "주식": 8,
+    "정치": 22,
+    "경제": 19,
+    "사회": 51,
+    "국제": 11,
+    "주식": 7,
     "크립토": 6,
-    "예측시장": 3
+    "예측시장": 4
   },
   "categories": {
-    "정치": 10,
-    "경제": 8,
-    "사회": 29,
-    "국제": 6,
-    "주식": 5,
-    "크립토": 1,
+    "정치": 14,
+    "경제": 9,
+    "사회": 33,
+    "국제": 2,
+    "주식": 4,
+    "크립토": 2,
     "예측시장": 1
   },
   "coverage": {
     "total": 31,
-    "included": 20,
-    "partial": 3,
-    "missing": 8,
-    "percent": 65,
+    "included": 23,
+    "partial": 4,
+    "missing": 4,
+    "percent": 74,
     "checked": 1,
-    "linkedOnly": 3,
-    "reviewHeld": 4,
-    "noCandidate": 2,
-    "notSelected": 2,
+    "linkedOnly": 4,
+    "noCandidate": 3,
+    "notSelected": 1,
     "headlineSources": 2,
     "officialSources": 3,
-    "officialItems": 33,
+    "officialItems": 32,
     "foreignSources": 2,
-    "foreignTopics": 8,
-    "searches": 24
+    "foreignTopics": 6,
+    "searches": 25
   },
   "contrastStats": {
-    "noPair": 75,
-    "alreadyChecked": 0,
-    "limit": 33,
-    "missingBody": 1,
+    "noPair": 79,
+    "alreadyChecked": 1,
+    "limit": 34,
+    "missingBody": 2,
     "sameBody": 0
   },
   "contrastDrafts": {
-    "articleFailed": 3,
-    "noDifference": 9,
+    "articleFailed": 1,
+    "noDifference": 3,
     "invalid": 0,
     "sameEventFailed": 0,
     "speakerOnly": 0,
@@ -110,20 +112,20 @@
   },
   "context": {
     "state": "checked",
-    "eligible": 18,
-    "lifeRepeated": 2,
-    "lifeRetryTargets": 2,
+    "eligible": 19,
+    "lifeRepeated": 3,
+    "lifeRetryTargets": 3,
     "lifeRewritten": 0,
-    "lifeProposed": 3,
-    "relatedProposed": 5,
-    "lifeAccepted": 1,
-    "relatedAccepted": 4,
-    "life": 5,
-    "related": 17
+    "lifeProposed": 6,
+    "relatedProposed": 6,
+    "lifeAccepted": 3,
+    "relatedAccepted": 6,
+    "life": 8,
+    "related": 24
   },
   "update": "available",
   "limitMinutes": 65,
-  "elapsedSeconds": 1539,
+  "elapsedSeconds": 1660,
   "model": "gpt-6.1-sol",
   "comparison": {
     "model": "gpt-6.3-astra",
@@ -140,34 +142,34 @@
   "articleChecks": [
     {
       "kind": "summaries",
-      "position": 9,
-      "reasons": [
-        "date",
-        "date",
-        "date"
-      ],
-      "ref": "6e6358d57a4379e2",
-      "outlet": "뉴시스",
-      "category": "경제",
-      "chars": 1213,
-      "alternate": true,
-      "followup": true,
-      "fields": [
-        "summary.2"
-      ]
-    },
-    {
-      "kind": "summaries",
-      "position": 12,
+      "position": 6,
       "reasons": [
         "mismatch"
       ],
-      "ref": "521657fa578e7f60",
-      "outlet": "뉴시스",
-      "category": "국제",
-      "chars": 1676,
+      "ref": "c091a570bbe75d8c",
+      "outlet": "국민일보",
+      "category": "정치",
+      "chars": 1099,
       "alternate": true,
       "headlineTarget": true
+    },
+    {
+      "kind": "summaries",
+      "position": 7,
+      "reasons": [
+        "context",
+        "evidence",
+        "context"
+      ],
+      "ref": "62fb661c8882617f",
+      "outlet": "SBS",
+      "category": "정치",
+      "chars": 974,
+      "alternate": true,
+      "headlineTarget": true,
+      "fields": [
+        "summary.2"
+      ]
     },
     {
       "kind": "summaries",
@@ -175,174 +177,106 @@
       "reasons": [
         "mismatch"
       ],
-      "ref": "399da5913327417e",
-      "outlet": "연합뉴스",
-      "category": "사회",
-      "chars": 1199,
-      "alternate": true,
-      "followup": true
+      "ref": "89890ff543324b21",
+      "outlet": "뉴시스",
+      "category": "정치",
+      "chars": 1003,
+      "alternate": true
     },
     {
       "kind": "summaries",
       "position": 21,
       "reasons": [
-        "facts",
-        "readable"
+        "readable",
+        "context",
+        "length"
       ],
-      "ref": "7a5c65614898d977",
-      "outlet": "SBS",
-      "category": "정치",
-      "chars": 1383,
-      "alternate": true,
-      "headlineTarget": true,
+      "ref": "f5b477dae382ca60",
+      "outlet": "전자신문",
+      "category": "크립토",
+      "chars": 1253,
       "fields": [
-        "summary.4"
+        "background.1"
       ]
     },
     {
       "kind": "summaries",
-      "position": 23,
+      "position": 24,
       "reasons": [
-        "coverage",
-        "context"
+        "mismatch"
       ],
-      "ref": "40e9da6a14aa6637",
-      "outlet": "연합뉴스",
-      "category": "경제",
-      "chars": 2724,
-      "alternate": true,
-      "headlineTarget": true,
-      "fields": [
-        "summary.3"
-      ]
-    },
-    {
-      "kind": "summaries",
-      "position": 19,
-      "reasons": [
-        "outdated"
-      ],
-      "ref": "6b715e753968b4b7",
-      "outlet": "연합뉴스",
-      "category": "사회",
-      "chars": 912,
-      "alternate": true,
-      "headlineTarget": true
-    },
-    {
-      "kind": "issues",
-      "position": 1,
-      "reasons": [
-        "insufficient"
-      ],
-      "ref": "8732df1b1a0b6621",
-      "outlet": "연합뉴스",
-      "category": "사회",
-      "chars": 2126,
-      "alternate": true
-    },
-    {
-      "kind": "issues",
-      "position": 2,
-      "reasons": [
-        "insufficient"
-      ],
-      "ref": "069bb67698f769d7",
-      "outlet": "이데일리",
-      "category": "국제",
-      "chars": 1757
-    },
-    {
-      "kind": "issues",
-      "position": 4,
-      "reasons": [
-        "date",
-        "units"
-      ],
-      "ref": "410345e34ed39fca",
-      "outlet": "연합뉴스",
-      "category": "사회",
-      "chars": 1947,
-      "alternate": true,
-      "fields": [
-        "whatHappened.2"
-      ]
-    },
-    {
-      "kind": "issues",
-      "position": 5,
-      "reasons": [
-        "insufficient"
-      ],
-      "ref": "d88996e45c00568a",
-      "outlet": "연합뉴스",
-      "category": "사회",
-      "chars": 1214,
-      "alternate": true
-    },
-    {
-      "kind": "issues",
-      "position": 6,
-      "reasons": [
-        "insufficient"
-      ],
-      "ref": "d9d761236fef4152",
-      "outlet": "SBS",
-      "category": "사회",
-      "chars": 956,
-      "alternate": true
+      "ref": "5fd04307fff5b8e1",
+      "outlet": "한국일보",
+      "category": "크립토",
+      "chars": 859
     }
   ],
   "rejections": {
     "summaries": {
-      "date": 1,
-      "mismatch": 2,
-      "readable": 1,
+      "mismatch": 3,
       "context": 1,
-      "outdated": 1
-    },
-    "issues": {
-      "insufficient": 4,
-      "units": 1
+      "length": 1
     }
   },
   "problems": [
     "기사 품질 기준 미달"
   ],
   "daily": {
-    "date": "2026-12-24",
-    "runs": 4,
+    "date": "2026-12-25",
+    "runs": 1,
     "ok": 0,
-    "partial": 4,
+    "partial": 1,
     "failed": 0,
-    "requested": 92,
-    "summaries": 73,
-    "issueRequests": 15,
-    "issues": 7,
-    "bodyAttempts": 125,
-    "bodyMisses": 12,
-    "alternates": 69,
-    "viewPairs": 21,
-    "duplicates": 1001,
-    "reviewed": 124,
-    "rejected": 43,
-    "screenedOut": 29,
+    "requested": 24,
+    "summaries": 19,
+    "issueRequests": 2,
+    "issues": 2,
+    "bodyAttempts": 32,
+    "bodyMisses": 3,
+    "alternates": 14,
+    "viewPairs": 2,
+    "duplicates": 227,
+    "reviewed": 36,
+    "rejected": 14,
+    "screenedOut": 3,
     "viewsDropped": 0,
-    "aiCalls": 208,
-    "bodyPct": 90,
+    "aiCalls": 50,
+    "repeatSkipped": 0,
+    "crossRequests": 2,
+    "crossAccepted": 1,
+    "issueTarget": 2,
+    "backupAccepted": 2,
+    "headlineRepairs": 0,
+    "headlineRecovered": 0,
+    "bodyPct": 91,
     "summaryPct": 79,
-    "reviewPct": 65,
-    "issuePct": 47,
-    "liveRuns": 4,
-    "lifeProposed": 24,
-    "relatedProposed": 24,
-    "lifeAccepted": 9,
-    "relatedAccepted": 21,
+    "reviewPct": 61,
+    "issuePct": 100,
+    "issueGoalPct": 100,
+    "headlines": 31,
+    "included": 23,
+    "coverageLow": 0,
+    "coverageUnavailable": 0,
+    "mismatches": 3,
+    "issueShort": 0,
+    "coveragePct": 74,
+    "liveRuns": 1,
+    "lifeProposed": 6,
+    "relatedProposed": 6,
+    "lifeAccepted": 3,
+    "relatedAccepted": 6,
     "contextFailures": 0,
     "warnings": [
       "일부 작업 미완료",
       "요약 완료율 90% 미만",
       "초안 검수 통과율 80% 미만"
     ]
+  },
+  "trend": {
+    "priorRuns": 0,
+    "summaryChange": null,
+    "coverageChange": null,
+    "repeated": 0,
+    "recurringProblems": 0
   }
 }
