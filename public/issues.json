@@ -1,6 +1,52 @@
 {
- "generatedAt": "2026-12-31T15:29:17.456Z",
+ "generatedAt": "2026-12-31T21:32:04.341Z",
  "issues": [
+  {
+   "eventId": "ev-nd54tf-lfayqt",
+   "category": "사회",
+   "title": "정부, 2027년 결혼·주거 지원 확대",
+   "oneLine": "정부가 2027년부터 혼인지원금을 지급하고 월세 세금 혜택을 확대해요.",
+   "whatHappened": "재정경제부는 2027년부터 시행되거나 바뀌는 법·제도 350건을 담은 책자를 발간했다고 밝혔어요. 2027년 1월부터 혼인신고한 부부에게 100만원의 혼인지원금이 지급돼요. 7월부터는 출생아 가정에 최대 2000만원의 아이맞이지원금이 지급돼요.",
+   "meaning": "월세에 대한 세금 혜택은 공제를 적용받는 월세 지출액의 한도가 연 1400만원으로 늘어나는 방식이에요. 1400만원을 세금에서 그대로 빼준다는 뜻은 아니에요. 지원마다 시행 시기와 요건이 달라 모든 혜택을 같은 때 받을 수 있는 것은 아니에요.",
+   "impact": "월세 공제 대상 지출액 한도 확대는 총급여 8000만원 이하인 무주택자에게 적용돼요. 저신용자는 연 4.5% 금리로 긴급자금을 빌릴 수 있어요. 이 대출은 최대 10년에 걸쳐 나눠 갚을 수 있어요.",
+   "watch": "실제 신청에 적용되는 조건은 소관 부처의 세부 안내를 확인해야 해요. 재정경제부는 책자에 담긴 예정 사항이 바뀔 수 있다고 설명했으니 시행 시기와 지원 요건의 변경 여부를 보면 돼요.",
+   "terms": [],
+   "intents": [
+    {
+     "label": "주거비 부담 완화",
+     "text": "정부의 세금 혜택 확대는 주거비 부담을 줄이려는 조치로 볼 수 있어요. 월세 공제와 주말부부의 전세대출 공제를 늘리는 정책에 이런 목적이 제시돼 있어요."
+    }
+   ],
+   "sourceUrl": "https://www.ddaily.co.kr/page/view/2026123111081286276",
+   "supportingSourceUrl": "https://www.mt.co.kr/policy/2026/12/31/2026123110324610375",
+   "reviewVersion": 2,
+   "createdAt": "2026-12-31T21:32:04.341Z",
+   "imageUrl": "https://www.ddaily.co.kr/photos/2026/12/31/2026123111075766301_l.png",
+   "imageSourceUrl": "https://www.ddaily.co.kr/page/view/2026123111081286276"
+  },
+  {
+   "eventId": "ev-927i50-p2vqz2",
+   "category": "정치",
+   "title": "국방부, 해군 출신 첫 합참 작전본부장·첫 여성 사단장 임명",
+   "oneLine": "국방부가 군 작전을 총괄하는 자리에 처음 해군 출신을 임명하고, 첫 여성 사단장도 발탁했어요.",
+   "whatHappened": "국방부가 후반기 장성급 장교 인사를 발표했어요. 곽광섭 중장은 해군 출신으로 처음 합동참모본부 작전본부장에 발탁됐어요. 김진희는 소장 진급 예정자로, 여성 최초로 제35보병사단장에 임명됐어요.",
+   "meaning": "합동참모본부 작전본부장은 1970년대 공군이 세 차례 맡은 경우를 제외하면 육군 인사가 맡아왔어요. 여성은 2002년 간호 분야에서 처음 장군이 됐어요. 2011년에는 전투 분야에서도 첫 여성 장군이 나왔어요.",
+   "impact": "군 관계자는 이번 인사를 통해 현역 여성 장성이 기존 최대 5명에서 총 7명이 될 예정이라고 설명했어요.",
+   "watch": "군 관계자는 2027년 후반기 인사부터 각군 사관학교 출신 여군이 장성으로 진급할 예정이라고 밝혔어요.",
+   "terms": [],
+   "intents": [
+    {
+     "label": "출신보다 지휘 능력을 고려한 선발",
+     "text": "국방부 설명에 따르면, 북한의 위협에 대응할 지휘 능력을 고려한 인사로 볼 수 있어요. 국방부는 출신과 군 안의 전문 분야에 구애받지 않고 능력 있는 인재를 발탁했다고 밝혔어요."
+    }
+   ],
+   "sourceUrl": "https://www.newsis.com/view/NISX20261231_0003930977",
+   "supportingSourceUrl": "https://www.khan.co.kr/article/202612312033025/?utm_source=khan_rss&utm_medium=rss&utm_campaign=politic_news",
+   "reviewVersion": 2,
+   "createdAt": "2026-12-31T21:32:04.341Z",
+   "imageUrl": "https://img1.newsis.com/2026/12/31/NISI20261231_0002338231_web.jpg",
+   "imageSourceUrl": "https://www.newsis.com/view/NISX20261231_0003930977"
+  },
   {
    "eventId": "ev-42g1wt-189gz8t",
    "category": "정치",
@@ -29,7 +75,7 @@
    "imageSourceUrl": "https://news.sbs.co.kr/news/endPage.do?news_id=N1008918463"
   },
   {
-   "eventId": "ev-la4i-7ranpc",
+   "eventId": "ev-6l7gh9-1f4gpip",
    "category": "정치",
    "title": "국민의힘 토론에 일몰 법안 5건 대기",
    "oneLine": "국민의힘의 무제한 토론이 이어지면서, 효력이 끝나는 법안 5건을 2026년 안에 처리하기 어려워졌어요.",
@@ -128,7 +174,6 @@
    "imageSourceUrl": "https://www.etoday.co.kr/news/view/2666373"
   },
   {
-   "eventId": "ev-lwpjq3-v7o595",
    "category": "사회",
    "title": "방미통위, YTN 최대주주 승인 취소",
    "oneLine": "방송미디어통신위원회가 유진이엔티를 YTN 최대주주로 승인했던 결정을 취소했어요.",
@@ -149,52 +194,6 @@
    "createdAt": "2026-12-30T21:29:13.910Z",
    "imageUrl": "https://pds.joongang.co.kr/news/component/htmlphoto_mmdata/202612/30/d6bcee91-9f40-42cb-836d-126399fe3d1d.jpg",
    "imageSourceUrl": "https://www.joongang.co.kr/article/25492152"
-  },
-  {
-   "eventId": "ev-1jex27n-1kmil73",
-   "category": "정치",
-   "title": "이 대통령, 소득세 감면 규모 강조",
-   "oneLine": "이재명 대통령은 소득세 조정 폭이 작다는 비판에 세금 감면액이 2조6천억원이라고 반박했어요.",
-   "whatHappened": "정부는 소득세율 6%가 적용되는 구간의 상한을 1400만원에서 1500만원으로 높이는 방안을 발표했어요. 세율 15%가 적용되는 구간의 상한은 5000만원에서 5300만원으로 높이는 방안이에요. 이 대통령은 조정 폭이 작다는 비판에 노동자들의 세금이 줄어드는 규모를 강조했어요.",
-   "meaning": "이 대통령은 세금이 줄어드는 만큼 노동자들의 실질소득이 늘어난다고 설명했어요. 반대로 정부가 걷지 못하는 세금은 5년 임기 동안 십 수조 원에 달한다고 말했어요. 대선 때 공약에서 뺀 이유도 이런 재정 부담 때문에 약속을 지키기 어렵다고 판단했기 때문이라고 설명했어요.",
-   "impact": "발표된 방안이 적용되면 세금을 매기는 기준 금액이 5300만원 이상인 근로자는 지방에 내는 소득세까지 포함해 연간 39만6000원씩 세금이 줄어요. 월평균으로는 3만3000원이에요. 다만 하위 두 구간만 조정해서는 중·상위 소득계층의 세금 부담 문제를 풀기 어렵다는 지적도 있어요.",
-   "watch": "남은 쟁점은 조정 대상에 포함되지 않은 세율 구간이에요. 소득세율이 24%에서 35%로 올라가는 세금 계산 기준 금액은 8800만원으로, 2008년부터 19년째 바뀌지 않았어요.",
-   "terms": [],
-   "intents": [
-    {
-     "label": "세수 개선으로 생긴 여력",
-     "text": "이 대통령의 설명에 따르면, 예상보다 세금이 많이 걷히면서 정책을 일부 시행할 여력이 생겼다고 볼 수 있어요."
-    }
-   ],
-   "sourceUrl": "https://www.yna.co.kr/view/AKR20261230109400001",
-   "supportingSourceUrl": "https://www.edaily.co.kr/News/Read?newsId=04628086645683768&mediaCodeNo=257&utm_source=naver&utm_medium=referral&utm_campaign=news_syndication&utm_content=original_article",
-   "reviewVersion": 2,
-   "createdAt": "2026-12-30T21:29:13.910Z",
-   "imageUrl": "https://image.edaily.co.kr/images/Photo/files/NP/S/2026/12/PS26123001003724800390151.jpg",
-   "imageSourceUrl": "https://www.edaily.co.kr/News/Read?newsId=04628086645683768&mediaCodeNo=257&utm_source=naver&utm_medium=referral&utm_campaign=news_syndication&utm_content=original_article"
-  },
-  {
-   "eventId": "ev-iuqrlf-v7o59v",
-   "category": "경제",
-   "title": "공정위, 네이버파이낸셜·두나무 결합 불허",
-   "oneLine": "공정거래위원회가 경쟁이 제한될 우려를 이유로 네이버파이낸셜과 두나무의 결합을 허용하지 않았어요.",
-   "whatHappened": "두 회사는 2025년 11월 주식을 맞교환하는 방식으로 회사를 결합하겠다는 신고서를 제출했어요. 심사가 길어지면서 주식교환 일정은 2027년 3월 말로 세 차례 밀렸어요. 공정거래위원회는 13개월의 심사를 거쳐 30일 결합을 불허했어요.",
-   "meaning": "공정거래위원회는 두 회사가 합치면 현재 운영하는 사업뿐 아니라 앞으로 진출할 시장에서도 경쟁이 줄어들 수 있다고 판단했어요. 한국인터넷기업협회는 관련 법률도 제정되지 않은 시장의 경쟁 제한 가능성을 근거로 삼았다고 비판했어요. 협회는 실제 독과점이 생기면 조건을 붙이는 등의 대응이 가능하다고 주장했어요. 공정거래위원회는 두 회사가 제휴나 업무협약으로도 협력 효과를 낼 수 있다는 입장이에요.",
-   "impact": "두 회사의 주주가 확인할 기존 공시에서는 주식교환 비율과 주주총회 일정이 삭제됐어요. 네이버와 두나무는 주식교환 계약을 다시 협의하기로 했어요.",
-   "watch": "두 회사가 공식 의결서를 받은 뒤 이의신청이나 행정소송에 나서는지 확인하면 돼요. 세 회사는 사업 영향을 줄일 후속 조치가 확정되면 공시 등을 통해 안내할 예정이에요.",
-   "terms": [],
-   "intents": [
-    {
-     "label": "행동에 조건을 붙이는 조치의 한계",
-     "text": "불허 이유는 결합 뒤 경쟁을 해치는 행동을 막기 어렵다는 판단으로 볼 수 있어요. 공정거래위원회는 행동에 조건을 붙이는 조치만으로 자기 회사 우대나 차별을 막기 어렵다고 설명했어요."
-    }
-   ],
-   "sourceUrl": "https://www.joongang.co.kr/article/25492149",
-   "supportingSourceUrl": "https://www.munhwa.com/article/11642383?ref=naver",
-   "reviewVersion": 2,
-   "createdAt": "2026-12-30T15:32:49.613Z",
-   "imageUrl": "https://pds.joongang.co.kr/news/component/htmlphoto_mmdata/202612/30/102dc23c-4b49-4196-8aba-6a418bd5fffb.jpg",
-   "imageSourceUrl": "https://www.joongang.co.kr/article/25492149"
   }
  ]
 }
